@@ -276,7 +276,7 @@ pub fn probCutBetaDeep(beta: i32) i32 {
 /// Prune with the null move (Step 10): static-eval cutoff threshold, dynamic reduction R,
 /// and the verification-search nmpMinPly.
 pub fn nullMoveThreshold(beta: i32, depth: i32, improving: bool) i32 {
-    return beta - 13 * depth - 46 * @as(i32, @intFromBool(improving)) + 390;
+    return beta - 14 * depth - 46 * @as(i32, @intFromBool(improving)) + 368;
 }
 
 /// Credit the static eval with every null-move fail-high this ply has already scored
