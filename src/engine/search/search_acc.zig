@@ -70,7 +70,6 @@ pub inline fn evaluateAcc(ctx: *const QCtx, pos_ptr: *const Position) i32 {
         .nnue = network_port.evaluate(pos_ptr, ctx.acc_stack, ctx.cache),
         .pawn_count = .{ pos.piece_count[1], pos.piece_count[9] },
         .non_pawn_material = pos.st.non_pawn_material,
-        .side_to_move = @intCast(pos.side_to_move),
         .rule50_count = pos.st.rule50,
         .value_tb_loss_in_max_ply = -q_value_tb_win,
         .value_tb_win_in_max_ply = q_value_tb_win,

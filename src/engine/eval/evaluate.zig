@@ -1,20 +1,15 @@
 const std = @import("std");
 
 /// scaleEvaluation's inputs: the net's value and the position's material ingredients, from
-/// which the two material readings the blend takes are derived here rather than at each
-/// caller.
+/// which the total material the scaling takes is derived here rather than at each caller.
 pub const EvalInput = struct {
     nnue: i32,
     pawn_count: [2]i32, // by colour
     non_pawn_material: [2]i32, // by colour
-    side_to_move: u1,
     rule50_count: i32,
     value_tb_loss_in_max_ply: i32,
     value_tb_win_in_max_ply: i32,
 };
-
-/// Upstream's PawnValue (types.h), the pawn weight of simple_eval's material balance.
-const pawn_value: i32 = 208;
 
 pub const EvalTraceInput = struct {
     inner_trace_ptr: [*]const u8,
@@ -47,33 +42,14 @@ pub fn stubMaterialValue(white: [5]i32, black: [5]i32, side_to_move_is_white: bo
     return if (side_to_move_is_white) w - b else b - w;
 }
 
-/// Return upstream simple_eval: the material balance from the side to move's view.
-pub fn simpleEval(input: EvalInput) i32 {
-    const us = input.side_to_move;
-    const them = us ^ 1;
-    return pawn_value * (input.pawn_count[us] - input.pawn_count[them]) +
-        input.non_pawn_material[us] - input.non_pawn_material[them];
-}
-
-/// Apply the material and rule50 scaling to the raw NNUE value --
-/// upstream's scale_evaluation, since f740707f replaced the net's psqt/positional
-/// complexity with how far the net and simple_eval AGREE. Arithmetic is C++ `int` with
-/// truncating division throughout, i64 only where upstream casts to it.
+/// Apply the material and rule50 scaling to the raw NNUE value -- upstream's
+/// scale_evaluation. The correlation with simple_eval that f740707f blended in went with
+/// optimism's removal (88337401b), so the net's value is scaled as it stands. Arithmetic is
+/// C++ `int` with truncating division throughout, i64 only where upstream casts to it.
 pub fn scaleEvaluation(input: EvalInput) i32 {
-    const se = simpleEval(input);
-    const nnue = input.nnue;
+    var v = input.nnue;
 
-    // Normalize both to [-1024, 1024] to measure their correlation.
-    const se_norm = @divTrunc(se * 1024, absInt(se) + 1024);
-    const nnue_norm = @divTrunc(nnue * 1024, absInt(nnue) + 1024);
-    // Agreement (positive correlation) means a straightforward position, disagreement
-    // (negative) a complex compensation.
-    const correl = @divTrunc(se_norm * nnue_norm, 512);
-
-    // When winning, boost easy positions, and vice versa.
-    var v = nnue + @divTrunc(nnue * correl, 65536);
-
-    // Scale the combined evaluation by total material. `v * (90649 + material) / 90649` is the
+    // Scale the evaluation by total material. `v * (90649 + material) / 90649` is the
     // same integer: material is never negative, so `v * material` shares v's sign and the
     // truncation toward zero cannot round the two terms apart.
     const material = 521 * (input.pawn_count[0] + input.pawn_count[1]) +
@@ -169,10 +145,6 @@ fn appendFloatLine(
     try buffer.appendSlice(std.heap.c_allocator, suffix);
 }
 
-fn absInt(value: i32) i32 {
-    return if (value < 0) -value else value;
-}
-
 // --- tests --------------------------------------------------------------
 fn testInput(nnue: i32, rule50_count: i32) EvalInput {
     // Start position material: 8 pawns and 6989 non-pawn material a side, white to move.
@@ -180,7 +152,6 @@ fn testInput(nnue: i32, rule50_count: i32) EvalInput {
         .nnue = nnue,
         .pawn_count = .{ 8, 8 },
         .non_pawn_material = .{ 6989, 6989 },
-        .side_to_move = 0,
         .rule50_count = rule50_count,
         .value_tb_loss_in_max_ply = -30000,
         .value_tb_win_in_max_ply = 30000,
@@ -189,22 +160,18 @@ fn testInput(nnue: i32, rule50_count: i32) EvalInput {
 
 test "scaleEvaluation: zero stays zero; balanced material only scales by material" {
     try std.testing.expectEqual(@as(i32, 0), scaleEvaluation(testInput(0, 0)));
-    // simple_eval 0 -> alignment 0, so v = 100 * (90649 + 22314) / 90649 = 124.
+    // v = 100 * (90649 + 22314) / 90649 = 124.
     try std.testing.expectEqual(@as(i32, 124), scaleEvaluation(testInput(100, 0)));
     // rule50 damping: 124 - 124 * 50 / 189 = 124 - 32 = 92.
     try std.testing.expectEqual(@as(i32, 92), scaleEvaluation(testInput(100, 50)));
 }
 
-test "scaleEvaluation: alignment truncates toward zero like C++ int division" {
+test "scaleEvaluation: the material scaling truncates toward zero like C++ int division" {
     var input = testInput(-300, 0);
-    input.pawn_count = .{ 8, 7 }; // white a pawn up, white to move: simple_eval = 208
-    // se_norm = 208*1024/1232 = 172, nnue_norm = -300*1024/1324 = -232,
-    // alignment = 172 * -232 / 512 = -77 (trunc, not -78),
-    // base = -300 + -300 * -77 / 65536 = -300 + 23100 / 65536 = -300 + 0 = -300,
-    // v = -300 * (90649 + 521*15 + 13978) / 90649 = -300 * 112442 / 90649 = -372.
+    input.pawn_count = .{ 8, 7 };
+    // v = -300 + -300 * (521*15 + 13978) / 90649 = -300 + -6537900 / 90649 = -300 - 72 = -372
+    // (-72.1 truncated toward zero, not floored to -73).
     try std.testing.expectEqual(@as(i32, -372), scaleEvaluation(input));
-    input.side_to_move = 1; // the same board from black's view: simple_eval = -208
-    try std.testing.expectEqual(@as(i32, -208), simpleEval(input));
 }
 
 test "scaleEvaluation: clamps to the tb bounds" {

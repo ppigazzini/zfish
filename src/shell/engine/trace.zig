@@ -151,7 +151,6 @@ pub fn evalTrace(pos: *const position_port.Position) ?[]u8 {
         .nnue = nnue_value,
         .pawn_count = .{ pos.piece_count[1], pos.piece_count[9] },
         .non_pawn_material = pos.st.non_pawn_material,
-        .side_to_move = @intCast(pos.side_to_move),
         .rule50_count = summary.rule50_count,
         .value_tb_loss_in_max_ply = value_tb_loss_in_max_ply,
         .value_tb_win_in_max_ply = value_tb_win_in_max_ply,
