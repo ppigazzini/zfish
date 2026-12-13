@@ -341,6 +341,7 @@ pub const edges = [_]Edge{
     .{ .from = "shared_history", .imp = "worker_histories", .to = "worker_histories" },
     .{ .from = "shared_history", .imp = "search_types", .to = "search_types" },
     .{ .from = "shared_history", .imp = "position_types", .to = "position_types" },
+    .{ .from = "shared_history", .imp = "board_core", .to = "board_core" },
     .{ .from = "shared_history", .imp = "shared_history_types", .to = "shared_history_types" },
     .{ .from = "shared_history_types", .imp = "correction_bundle", .to = "correction_bundle" },
     .{ .from = "worker_histories", .imp = "shared_history_types", .to = "shared_history_types" },

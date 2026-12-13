@@ -385,7 +385,7 @@ allocated from large pages and pointed to by `WorkerHistories.shared_history`:
 
 | Table | Element | Indexed by |
 | --- | --- | --- |
-| `correctionHistory` | `[2]CorrectionBundle` (pawn / minor / non-pawn white / non-pawn black) | Zobrist key `>> 1` & mask, then colour |
+| `correctionHistory` | `[2]CorrectionBundle` (pawn pair / minor / non-pawn white / non-pawn black) | Zobrist key `>> 1` & mask, then colour; the pawn pair by whether any queen is on the board |
 | `pawnHistory` | a `[16][64]` `i16` page | pawn key `>> 1` & mask |
 | `continuationHistory` | `[2][2]` of `[16][64] → [16][64]`, relaxed-atomic entries | in-check, capture, then (piece, to) → (piece, to). A fixed-size block, not key-masked — and **shared**, so an edit to it needs `tsan-race`, not just `parity` |
 

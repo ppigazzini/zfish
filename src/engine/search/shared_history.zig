@@ -13,6 +13,7 @@ const shared_histories_map = @import("shared_histories_map");
 const worker_histories = @import("worker_histories");
 const search_types = @import("search_types");
 const position_types = @import("position_types");
+const board_core = @import("board_core");
 const shared_history_types = @import("shared_history_types");
 
 const WorkerHistories = worker_histories.WorkerHistories;
@@ -51,7 +52,7 @@ inline fn dynRange(size: usize, share: WorkerShare) struct { start: usize, end: 
     return .{ .start = start, .end = end };
 }
 
-/// Clear a SharedHistories: fill correctionHistory entries (each [2]CorrectionBundle, 8 int16)
+/// Clear a SharedHistories: fill correctionHistory entries (each [2]CorrectionBundle, 10 int16)
 /// to -5 and pawnHistory pages (each a [16][64] int16 page) to -1338, over
 /// this thread's numa partition.
 /// Lane count for every int16 history broadcast fill: 32 lanes == 512 bits, which LLVM lowers to
@@ -195,8 +196,11 @@ inline fn corrRow(shared: *SharedHistories, key: u64) *[2]CorrectionBundle {
 /// Zobrist key is XORed on every `do_move`, so it is COMPUTED WITH, which is the shape
 /// docs/idiomatic-zig.md's cost rule says not to wrap, and with no operator overloading
 /// every XOR would become a method call.
+/// The pawn counter is one of a pair, and the position picks it too: whether any queen is on
+/// the board (upstream 7f531dcd9). Reading the bit here keeps it out of the callers as well.
 pub inline fn pawnCorrEntry(shared: *SharedHistories, pos: *const Position, c: usize) *i16 {
-    return &corrRow(shared, pos.st.pawn_key)[c].pawn;
+    const queens = @intFromBool(pos.by_type_bb[board_core.queen_pt] != 0);
+    return &corrRow(shared, pos.st.pawn_key)[c].pawn[queens];
 }
 
 pub inline fn minorCorrEntry(shared: *SharedHistories, pos: *const Position, c: usize) *i16 {

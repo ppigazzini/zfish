@@ -107,7 +107,7 @@ files. That closes the drift; it does not close the confusion, and
 graph LR
   RAW["st.key — the raw Zobrist word"] -->|"adjustKey50"| TT["the TT probe key"]
   RAW --> REP["the repetition and accumulator walks"]
-  PK["st.pawn_key"] -->|"pawnCorrEntry"| C1[".pawn counter"]
+  PK["st.pawn_key + any queen"] -->|"pawnCorrEntry"| C1[".pawn[queens] counter"]
   MK["st.minor_piece_key"] -->|"minorCorrEntry"| C2[".minor counter"]
   NW["st.non_pawn_key[0]"] -->|"whiteNonPawnCorrEntry"| C3[".nonpawn_white"]
   NB["st.non_pawn_key[1]"] -->|"blackNonPawnCorrEntry"| C4[".nonpawn_black"]
