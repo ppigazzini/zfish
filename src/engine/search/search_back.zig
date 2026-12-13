@@ -250,7 +250,7 @@ pub inline fn runBack(nd: anytype) i32 {
         new_depth += extension;
 
         if (nd.ss.tt_pv)
-            r -= search.lmrTtpvReduction(nd.pv_node, nd.tt_value > alpha, nd.tt_depth >= depth, nd.cut_node);
+            r -= search.lmrTtpvReduction(nd.pv_node, qIsValid(nd.tt_value) and nd.tt_value > alpha, nd.tt_depth >= depth, nd.cut_node);
         r += 697;
         r -= move_count * 65;
         r -= search.lmrCorrReduction(nd.correction_value);

@@ -196,7 +196,8 @@ pub fn lmrDivisor(depth: i32) i32 {
     return 3000 + 7 * (d - 8) * (d - 8);
 }
 
-/// Adjust the LMR reduction (r) before the reduced search.
+/// Adjust the LMR reduction (r) before the reduced search. `value_gt_alpha` must be false
+/// when the TT holds no value: VALUE_NONE is above any alpha (upstream 5bdfd3e1f).
 pub fn lmrTtpvReduction(pv_node: bool, value_gt_alpha: bool, depth_ge: bool, cut_node: bool) i32 {
     return 3023 + @as(i32, @intFromBool(pv_node)) * 1004 +
         @as(i32, @intFromBool(value_gt_alpha)) * 885 +
