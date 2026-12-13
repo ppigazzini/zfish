@@ -303,8 +303,8 @@ reads `totalMs()` once at the end.
 
 Two placement constraints, both easy to undo by accident: the closing stamp sits *before*
 `ssEmitBestmove`'s quiet-mode early return, because `speedtest` is exactly the caller that
-silences output; and `ssEmitNoMoves` stamps too, so a mate or stalemate root closes its
-interval instead of leaking it into the next search.
+silences output; and `ssEmitNoMovesBestmove` stamps too, so a mate or stalemate root
+closes its interval instead of leaking it into the next search.
 
 ## Invariants
 

@@ -106,7 +106,8 @@ pub const RootMove = search_types.RootMove;
 /// UCI-reporting family (info/bestmove/currmove lines + the MultiPV walk) lives in the
 /// search_emit leaf, and the driver calls these emitters directly.
 const search_emit = @import("search_emit");
-const ssEmitNoMoves = search_emit.ssEmitNoMoves;
+const ssEmitNoMovesInfo = search_emit.ssEmitNoMovesInfo;
+const ssEmitNoMovesBestmove = search_emit.ssEmitNoMovesBestmove;
 const ssEmitBestmove = search_emit.ssEmitBestmove;
 const ssEmitPv = search_emit.ssEmitPv;
 
@@ -164,7 +165,11 @@ pub fn workerStartSearching(worker: ?*anyopaque) void {
     ssTmInit(wl);
 
     if (ctx.root_moves_empty != 0) {
-        ssEmitNoMoves(wl);
+        ssEmitNoMovesInfo(wl);
+        // Wait for "stop" or "ponderhit" in ponder and infinite mode, as after the depth
+        // loop below: UCI forbids the move before either (upstream 8ba621c88).
+        while (ssShouldBusywait(wl) != 0) {}
+        ssEmitNoMovesBestmove();
         return;
     }
 

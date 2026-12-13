@@ -113,10 +113,10 @@ fn searchEmitInfoFull(manager: ?*worker_layout.SearchManager, worker: ?*worker_l
     uci_output.printLine(line_c);
 }
 
-/// Emit for a checkmated/stalemated root: "info depth 0 score ..." + "bestmove (none)".
-pub fn ssEmitNoMoves(worker: ?*worker_layout.WorkerLayout) void {
-    // A checkmate/stalemate root still ends a search, so close its interval too.
-    search_timing.markBestmove(time_source.now());
+/// Emit the info line for a checkmated/stalemated root: "info depth 0 score ...". Its
+/// "bestmove (none)" waits for ssEmitNoMovesBestmove, after a ponder or infinite search
+/// has been told to stop (upstream 8ba621c88).
+pub fn ssEmitNoMovesInfo(worker: ?*worker_layout.WorkerLayout) void {
     if (uci_output.isQuiet()) return;
     const w = worker.?;
     const ca = std.heap.c_allocator;
@@ -129,9 +129,15 @@ pub fn ssEmitNoMoves(worker: ?*worker_layout.WorkerLayout) void {
     const line_c = uci_wdl.formatInfoNoMoves(0, score_c) orelse return;
     defer ca.free(line_c);
     uci_output.printLine(line_c);
+}
 
-    const bm = "bestmove (none)";
-    uci_output.printLine(bm);
+/// Emit "bestmove (none)" for a checkmated/stalemated root.
+pub fn ssEmitNoMovesBestmove() void {
+    // A checkmate/stalemate root still ends a search, so close its interval too, before
+    // the quiet-mode return as ssEmitBestmove does.
+    search_timing.markBestmove(time_source.now());
+    if (uci_output.isQuiet()) return;
+    uci_output.printLine("bestmove (none)");
 }
 
 /// Emit "bestmove X[ ponder Y]" from best's first RootMove PV. No-op in quiet mode.
