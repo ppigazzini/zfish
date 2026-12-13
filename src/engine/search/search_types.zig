@@ -25,6 +25,9 @@ pub const SearchStack = struct {
     tt_pv: bool,
     tt_hit: bool,
     follow_pv: bool,
+    // Whether the move made from this ply captured on a square the other side attacked
+    // (upstream eb0403f1d); the capture history's third index.
+    capture_to_attacked: bool,
     cutoff_cnt: i32,
     reduction: i32,
     // Count the null-move fail-highs this ply has already produced under the current

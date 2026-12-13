@@ -140,6 +140,7 @@ relative to the current ply through `ssAdd`/`ssSub` (`search_qsearch.zig`):
 | `static_eval`, `stat_score` | The corrected static eval; the move's history score |
 | `move_count`, `cutoff_cnt`, `reduction` | Loop and reduction bookkeeping the parent reads back |
 | `in_check`, `tt_pv`, `tt_hit`, `follow_pv` | Node predicates |
+| `capture_to_attacked` | Whether this ply's move captured on a square the other side attacked: the capture history's third index |
 
 `search_ctx.QCtx` is the hot context threaded by pointer through the whole recursion.
 It is built once per search by `search_setup.buildCtx`, which snapshots the worker's
@@ -376,7 +377,7 @@ contiguous `i16` prefix):
 | --- | --- | --- |
 | `main_history` (butterfly) | `[2][65536]` | side to move, raw move |
 | `low_ply_history` | `[5][65536]` | ply, raw move — refilled every search by `fillLowPlyHistory` |
-| `capture_history` | `[16][64][8]` | moved piece, to-square, captured type |
+| `capture_history` | `[16][64][2][8]` | moved piece, to-square, to-square attacked, captured type |
 | `continuation_correction_history` | `[16][64] → [16][64]` | (piece, to) → (piece, to) |
 | `tt_move_history` | scalar | — |
 

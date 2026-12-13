@@ -86,11 +86,17 @@ pub inline fn statsUpdateValue(entry: *i16, val: i32, bonus: i32, comptime limit
     @atomicStore(i16, entry, @intCast(val + clamped - @divTrunc(val * abs_clamped, d)), .monotonic);
 }
 
-pub inline fn captVal(w: *WorkerHistories, pc: u8, to: u8, captured_type: u8) i32 {
-    return w.capture_history[@as(usize, pc) * 512 + @as(usize, to) * 8 + captured_type];
+/// Index the capture history by [moved piece][to][to attacked][captured type] (upstream
+/// eb0403f1d): `to_attacked` is whether the side not to move attacks the destination
+/// before the capture is made.
+pub inline fn captIndex(pc: u8, to: u8, to_attacked: bool, captured_type: u8) usize {
+    return @as(usize, pc) * 1024 + @as(usize, to) * 16 + @as(usize, @intFromBool(to_attacked)) * 8 + captured_type;
 }
-pub inline fn captEntry(w: *WorkerHistories, pc: u8, to: u8, captured_type: u8) *i16 {
-    return &w.capture_history[@as(usize, pc) * 512 + @as(usize, to) * 8 + captured_type];
+pub inline fn captVal(w: *WorkerHistories, pc: u8, to: u8, to_attacked: bool, captured_type: u8) i32 {
+    return w.capture_history[captIndex(pc, to, to_attacked, captured_type)];
+}
+pub inline fn captEntry(w: *WorkerHistories, pc: u8, to: u8, to_attacked: bool, captured_type: u8) *i16 {
+    return &w.capture_history[captIndex(pc, to, to_attacked, captured_type)];
 }
 
 test {

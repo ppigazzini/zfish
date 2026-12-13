@@ -9,6 +9,7 @@ const network_port = @import("network");
 const evaluate_mod = @import("evaluate");
 const nnue_acc = @import("nnue_accumulator");
 const move_do = @import("move_do");
+const movegen = @import("movegen");
 const legality = @import("legality");
 const search_common = @import("search_common");
 const history_mod = @import("history");
@@ -109,6 +110,7 @@ pub inline fn doMoveAcc(ctx: *const QCtx, pos_ptr: *Position, move: u16, st_ptr:
     // is a data race, and relaxed is what forbids the compiler tearing or rematerialising it --
     // NOT an atomic read-modify-write, which would put a lock-prefixed op on the hottest counter
     // in the engine.
+    ss.capture_to_attacked = capture and toAttacked(pos, moveTo(move));
     @atomicStore(u64, ctx.nodes, @atomicLoad(u64, ctx.nodes, .monotonic) +% 1, .monotonic);
     const out = nnue_acc.stackPush(ctx.acc_stack, pos_ptr);
     // The real search make: pass a PrefetchBank so doMove issues the correction and
@@ -120,6 +122,11 @@ pub inline fn doMoveAcc(ctx: *const QCtx, pos_ptr: *Position, move: u16, st_ptr:
     const dp: *const DirtyPiece = out.dirty_piece;
     ss.current_move = move;
     setContHist(ctx.worker, ss_ptr, InCheck.of(ss.in_check), WasCapture.of(capture), dp.pc, moveTo(move));
+}
+
+/// Answer whether the side not to move attacks `to` -- the capture history's third index.
+pub inline fn toAttacked(pos: *const Position, to: u8) bool {
+    return movegen.threatsBy(pos, board_core.all_pieces) & (@as(u64, 1) << @intCast(to)) != 0;
 }
 
 /// Run the undo-move step: unmake the move, then drop the accumulator slot.

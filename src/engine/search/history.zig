@@ -15,6 +15,13 @@ const worker_histories = @import("worker_histories");
 const search_types = @import("search_types");
 const position_types = @import("position_types");
 const board_core = @import("board_core");
+const movegen = @import("movegen");
+
+/// Answer whether the side not to move attacks `to` -- the capture history's third
+/// index (upstream eb0403f1d).
+inline fn toAttacked(pos: *const Position, to: u8) bool {
+    return movegen.threatsBy(pos, board_core.all_pieces) & (@as(u64, 1) << @intCast(to)) != 0;
+}
 
 const WorkerHistories = worker_histories.WorkerHistories;
 const WorkerLayout = worker_layout.WorkerLayout;
@@ -300,7 +307,7 @@ pub fn updateAllStats(
         const moved_pc = pos.board[moveFrom(best_move)];
         const to = moveTo(best_move);
         const captured_pt = pieceTypeOn(pos, to);
-        const ce = &capture_base[@as(usize, moved_pc) * 512 + @as(usize, to) * 8 + captured_pt];
+        const ce = &capture_base[search_common.captIndex(moved_pc, to, toAttacked(pos, to), captured_pt)];
         statsUpdate(ce, @divTrunc(bonus * 1423, 1024), capture_history_limit);
     }
 
@@ -319,7 +326,7 @@ pub fn updateAllStats(
         const moved_pc = pos.board[moveFrom(move)];
         const to = moveTo(move);
         const captured_pt = pieceTypeOn(pos, to);
-        const ce = &capture_base[@as(usize, moved_pc) * 512 + @as(usize, to) * 8 + captured_pt];
+        const ce = &capture_base[search_common.captIndex(moved_pc, to, toAttacked(pos, to), captured_pt)];
         statsUpdate(ce, -((malus * 1380) >> 10), capture_history_limit);
     }
 }

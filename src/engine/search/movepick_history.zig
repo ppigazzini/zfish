@@ -19,7 +19,7 @@ pub const AtomicHistoryEntry = struct {
 
 pub const MainHistoryRow = [1 << 16]HistoryEntry;
 pub const LowPlyHistoryRow = [1 << 16]HistoryEntry;
-pub const CaptureHistoryRow = [square_nb][piece_type_nb]HistoryEntry;
+pub const CaptureHistoryRow = [square_nb][2][piece_type_nb]HistoryEntry;
 pub const PieceToHistoryRow = [square_nb]HistoryEntry;
 pub const PawnHistoryRow = [square_nb]AtomicHistoryEntry;
 

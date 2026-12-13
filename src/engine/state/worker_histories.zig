@@ -43,7 +43,7 @@ pub const WorkerHistories = extern struct {
     // size is unchanged -- the tail padding it would have taken anyway absorbs the pointer.
     main_history: [hist_color_nb * hist_uint16]i16 align(64), // ButterflyHistory [2][65536]
     low_ply_history: [hist_low_ply * hist_uint16]i16, // LowPlyHistory [5][65536]
-    capture_history: [hist_piece_nb * hist_square_nb * hist_piece_type_nb]i16, // [16][64][8]
+    capture_history: [hist_piece_nb * hist_square_nb * 2 * hist_piece_type_nb]i16, // [16][64][2][8]
     continuation_correction_history: [hist_pieceto * hist_pieceto]i16, // [16][64]->[16][64]
     tt_move_history: i16,
     shared_history: ?*shared_history_types.SharedHistories,

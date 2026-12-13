@@ -47,6 +47,7 @@ const bishop: u8 = 3;
 const rook: u8 = 4;
 const queen: u8 = 5;
 const king: u8 = 6;
+const all_pieces = board_core.all_pieces;
 
 const main_tt: i32 = 0;
 const capture_init: i32 = 1;
@@ -245,6 +246,10 @@ pub fn scoreList(comptime kind: u8, context: *const MovePickerContext, outputs: 
         check_squares = pos.st.check_squares;
     }
 
+    // Read the other side's threats once for a capture list, filled on first read; an
+    // empty list never pays for them (upstream eb0403f1d).
+    const threats: u64 = if (kind == captures and count != 0) movegen.threatsBy(pos, all_pieces) else 0;
+
     for (0..count) |index| {
         const raw_move = move_list[index];
         const from = moveFrom(raw_move);
@@ -271,7 +276,7 @@ pub fn scoreList(comptime kind: u8, context: *const MovePickerContext, outputs: 
         switch (kind) {
             captures => {
                 input.capture_history =
-                    capture_base[@as(usize, piece)][@as(usize, to)][@as(usize, typeOf(captured_piece))].value;
+                    capture_base[@as(usize, piece)][@as(usize, to)][@intFromBool(threats & (@as(u64, 1) << @intCast(to)) != 0)][@as(usize, typeOf(captured_piece))].value;
                 input.captured_piece_value = piece_values[@as(usize, captured_piece)];
             },
             quiets => {
