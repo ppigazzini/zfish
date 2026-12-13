@@ -279,15 +279,24 @@ pub inline fn idIsMated(v: i32) bool {
 pub inline fn rootLess(a: *const RootMove, b: *const RootMove) bool {
     return if (a.score != b.score) a.score > b.score else a.previous_score > b.previous_score;
 }
+/// Order RootMoves descending by tablebase rank first, then by rootLess -- upstream's
+/// MultiPV sort with the root in the tablebases (4c3a14e8d).
+pub inline fn rootLessTb(a: *const RootMove, b: *const RootMove) bool {
+    return if (a.tb_rank != b.tb_rank) a.tb_rank > b.tb_rank else rootLess(a, b);
+}
 /// Insertion-sort root_moves[lo, hi) stably by the RootMove
 /// ordering (equal elements keep their relative order).
 pub fn stableSortRoot(rm: [*]RootMove, lo: usize, hi: usize) void {
+    stableSortRootBy(rootLess, rm, lo, hi);
+}
+/// Insertion-sort root_moves[lo, hi) stably by `less`.
+pub fn stableSortRootBy(comptime less: fn (*const RootMove, *const RootMove) callconv(.@"inline") bool, rm: [*]RootMove, lo: usize, hi: usize) void {
     if (hi <= lo) return;
     var i: usize = lo + 1;
     while (i < hi) : (i += 1) {
         const key = rm[i];
         var j: usize = i;
-        while (j > lo and rootLess(&key, &rm[j - 1])) : (j -= 1) rm[j] = rm[j - 1];
+        while (j > lo and less(&key, &rm[j - 1])) : (j -= 1) rm[j] = rm[j - 1];
         rm[j] = key;
     }
 }

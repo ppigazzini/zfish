@@ -51,6 +51,7 @@ const idIsMate = search_id.idIsMate;
 const idIsMated = search_id.idIsMated;
 const rootLess = search_id.rootLess;
 const stableSortRoot = search_id.stableSortRoot;
+const stableSortRootBy = search_id.stableSortRootBy;
 const moveToFront = search_id.moveToFront;
 const idElapsed = search_id.idElapsed;
 const fclamp = search_id.fclamp;
@@ -271,8 +272,27 @@ pub fn iterativeDeepening(wl: *worker_layout.WorkerLayout) u8 {
                 }
             }
 
-            stableSortRoot(id.root_moves, pv_first, id.pv_idx.* + 1);
+            if (multi_pv > 1) {
+                // With the root in the tablebases, tb_rank may order the root moves by DTZ:
+                // after a repetition for wins, and for losses with drawing chances. Under
+                // MultiPV that can leave the mate scores out of order, so once the search has
+                // proven a mate or mated-in score, rank that line by it (upstream 4c3a14e8d).
+                if (wl.tb_config.root_in_tb) {
+                    const searched = &id.root_moves[id.pv_idx.*];
+                    if (!searched.isInexact()) {
+                        std.debug.assert(!((searched.tb_rank >= 0 and idIsMated(searched.score)) or
+                            (searched.tb_rank <= 0 and idIsMate(searched.score))));
+                        if (searched.tb_rank > 0 and idIsMate(searched.score)) {
+                            searched.tb_rank = @max(searched.tb_rank, id.root_moves[0].tb_rank);
+                        } else if (searched.tb_rank < 0 and idIsMated(searched.score)) {
+                            for (0..multi_pv) |i| searched.tb_rank = @min(searched.tb_rank, id.root_moves[i].tb_rank);
+                        }
+                    }
+                    stableSortRootBy(search_id.rootLessTb, id.root_moves, 0, id.pv_idx.* + 1);
+                } else stableSortRoot(id.root_moves, pv_first, id.pv_idx.* + 1);
+            }
 
+            // Having sorted the PV lines searched so far, update the GUI.
             if (main_thread and @atomicLoad(u8, id.stop, .monotonic) == 0 and
                 (id.pv_idx.* + 1 == multi_pv or id.nodes.* > id_nodes_limit_output))
             {
