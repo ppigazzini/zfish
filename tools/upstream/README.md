@@ -373,6 +373,7 @@ stops being a port:
 | `22586d22a` | upstream's three stop-handling tests, plus a mate-in-one wait, are `parity-async` invariants 4-7. |
 | `bd7666cf4` | a root the tablebases call decisive seeks a mate from the first iteration; the probe's TB score is named `value_tb`. |
 | `5266764b1` | `export_net` answers `No embedded network to export`, as upstream's embedding-off build does; the writer, the `export-net` golden and arch-determinism's round-trip go with it. |
+| `dfdff79ee` | the default net becomes `nn-f12a5c2e781c.nnue` (a warmup-stable-decay schedule with factorised K32H3, threat and pawn-pair inputs). Name only -- same SFNNv20 architecture, so the parser, the layer-stack table and the hash are untouched. Bench 2372188. |
 
 **They pay, and that is a separate measurement.** Ablating the hybrid step and the shared
 walk together (both routes off, same node count, so one tree with two amounts of work)
