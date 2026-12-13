@@ -78,6 +78,12 @@ pub const MoveSorter = struct {
     sorted_values: V16i32,
     sorted_moves: V16i32,
 
+    /// Start with no move: every lane sorts below any real move (upstream acfa0bb74).
+    pub const empty: MoveSorter = .{
+        .sorted_values = @splat(std.math.minInt(i32)),
+        .sorted_moves = @splat(0),
+    };
+
     pub fn init(first: SortEntry) MoveSorter {
         const lanes = entryLanes(first);
         const moves: V16i32 = @splat(lanes[0]);

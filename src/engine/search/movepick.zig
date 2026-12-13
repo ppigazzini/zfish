@@ -133,37 +133,39 @@ pub fn sortAll(entries: [*]SortEntry, count: usize) void {
     }
 }
 
+/// Gather every move scoring at least `limit` to the front, sorted. The first move is
+/// tested like any other (upstream acfa0bb74): it is not seeded into the sorted run.
 pub fn partialInsertionSort(entries: [*]SortEntry, count: usize, limit: i32) void {
     if (count <= 1)
         return;
 
     var sorted_end: usize = 0;
-    var scan: usize = 1;
+    var scan: usize = 0;
 
     // Vector pass over the leading run, then the scalar loop below finishes the tail --
-    // upstream's shape at movepick.cpp:114. entries[scan] is left untouched by the break
-    // below (move_sorter_insert/sorted_end bump run AFTER the fullness check), so the
+    // upstream's shape at movepick.cpp:101. entries[scan] is left untouched by the break
+    // below (the insert and the sorted_end bump run AFTER the fullness check), so the
     // scalar loop picks up exactly where the vector pass left off.
     if (comptime movepick_sort_avx512.use_avx512_sort) {
-        var sorter: movepick_sort_avx512.MoveSorter = .init(entries[0]);
+        var sorter: movepick_sort_avx512.MoveSorter = .empty;
         while (scan < count) : (scan += 1) {
             if (entries[scan].value >= limit) {
-                if (sorted_end + 1 >= movepick_sort_avx512.max) break; // sorter full
+                if (sorted_end >= movepick_sort_avx512.max) break; // sorter full
                 sorter.insert(entries[scan]);
-                sorted_end += 1;
                 entries[scan] = entries[sorted_end];
+                sorted_end += 1;
             }
         }
-        sorter.write(entries, sorted_end + 1);
+        sorter.write(entries, sorted_end);
     }
 
     while (scan < count) : (scan += 1) {
         if (entries[scan].value >= limit) {
             const current = entries[scan];
-            sorted_end += 1;
             entries[scan] = entries[sorted_end];
 
             var insert_at = sorted_end;
+            sorted_end += 1;
             while (insert_at != 0 and entries[insert_at - 1].value < current.value) : (insert_at -= 1) {
                 entries[insert_at] = entries[insert_at - 1];
             }
