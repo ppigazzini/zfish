@@ -247,10 +247,7 @@ threads search different windows — and the window opens around the root move's
 `average_score`, not its last score. A fail low pulls `alpha` down and resets
 `failed_high_cnt`; a fail high pushes `beta` up and increments it, and `adjusted_depth`
 sheds a ply per failed-high so a node that keeps failing high is not re-searched at full
-depth. That shortening outlives the iteration: `fail_high_recovery` is set from the
-fail-high count when the first PV line finishes and sheds two plies per later iteration,
-so the depth climbs back gradually instead of snapping to full. Both the set and the decay
-are gated on `pv_idx == 0`, so the later MultiPV lines neither pay it nor reset it.
+depth. The shortening ends with the line: the next iteration starts at full depth.
 `aspirationDeltaGrow` widens `delta` each time round. The window's width reaches no
 node: LMR discounts a PV node by a flat 512 instead of scaling with it, so a failing
 aspiration no longer shrinks the search effort beneath it.
