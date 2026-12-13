@@ -43,6 +43,12 @@ const init_pieces = [_]u8{ 1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14 };
 pub inline fn psqIdx(pc: u8, sq: u8) usize {
     return @as(usize, pc) * 64 + sq;
 }
+/// Return the material-key component for the `count`-th piece of kind `pc`, counted from 0
+/// (upstream zobrist.h's Zobrist::material). The material key hashes counts, not squares,
+/// so it borrows the psq row's slots from square 8 on; Syzygy indexes its tables by the sum.
+pub inline fn material(pc: u8, count: i32) u64 {
+    return zob_psq[psqIdx(pc, @intCast(8 + count))];
+}
 pub inline fn h1(key: u64) usize {
     return @intCast(key & 0x1fff);
 }
@@ -50,7 +56,7 @@ pub inline fn h2(key: u64) usize {
     return @intCast((key >> 16) & 0x1fff);
 }
 
-/// Build the Zobrist + cuckoo tables (upstream's generate_keys, xorshift64* seeded with
+/// Build the Zobrist + cuckoo tables (upstream zobrist.h's generate_keys, xorshift64* seeded with
 /// 1070372, each draw shifted up one bit to leave bit 0 to the side to move). Idempotent:
 /// overwrites the tables from scratch each call.
 pub fn init() void {

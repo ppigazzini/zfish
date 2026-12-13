@@ -259,8 +259,7 @@ pub fn doMove(
         dp.remove_pc = captured;
         dp.remove_sq = capsq;
         k ^= psq[psqIdx(captured, capsq)];
-        const mat_slot: u8 = @intCast(8 + pos.piece_count[captured] - @as(i32, if (mt != mt_en_passant) 1 else 0));
-        new_st.material_key ^= psq[psqIdx(captured, mat_slot)];
+        new_st.material_key ^= zobrist.material(captured, pos.piece_count[captured] - @as(i32, if (mt != mt_en_passant) 1 else 0));
         new_st.rule50 = 0;
         new_st.rep_window = 0;
     } else {
@@ -313,9 +312,7 @@ pub fn doMove(
             dp.add_sq = to;
             dp.to = sq_none_u8;
             k ^= psq[psqIdx(promotion, to)];
-            const prom_slot: u8 = @intCast(8 + pos.piece_count[promotion] - 1);
-            const pawn_slot: u8 = @intCast(8 + pos.piece_count[pc]);
-            new_st.material_key ^= psq[psqIdx(promotion, prom_slot)] ^ psq[psqIdx(pc, pawn_slot)];
+            new_st.material_key ^= zobrist.material(promotion, pos.piece_count[promotion] - 1) ^ zobrist.material(pc, pos.piece_count[pc]);
             new_st.non_pawn_key[us] ^= psq[psqIdx(promotion, to)];
             if (pt <= bishop_pt) new_st.minor_piece_key ^= psq[psqIdx(promotion, to)];
             new_st.non_pawn_material[us] += piece_value_by_type[pt];

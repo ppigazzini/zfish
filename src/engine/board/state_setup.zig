@@ -175,7 +175,7 @@ pub fn computeMaterialKey(piece_counts_ptr: [*]const i32, piece_count_len: usize
 
         var slot: usize = 0;
         while (slot < @as(usize, @intCast(count))) : (slot += 1) {
-            key ^= zobrist.zob_psq[@as(usize, @intCast(piece_index)) * 64 + 8 + slot];
+            key ^= zobrist.material(@intCast(piece_index), @intCast(slot));
         }
     }
 
