@@ -48,10 +48,10 @@ aarch64 (see the CI parity workflow).
 - **CI / tooling** — strengthen a gate without weakening an existing one. A new
   gate is not finished when it passes: **it has to be seen to fail.** Break the
   thing it watches, watch it go red, put the tree back. `tools/negative_control.sh`
-  holds four representative gates to that standard on every push. Each of the three
-  meta-gates found something on its own first run that reading it had not, and two
-  of those three findings were defects in the gate being written rather than in the
-  code it was aimed at.
+  holds one representative gate per instrument class to that standard on every
+  push. Each of the three meta-gates found something on its own first run that
+  reading it had not, and two of those three findings were defects in the gate
+  being written rather than in the code it was aimed at.
 - **A new gate also needs a lane and, if it makes an allowance, an expiry.** A
   check nothing dispatches is a claim about the tree rather than a check on it
   (`zig build lane-coverage`), and an entry that says "this divergence is accepted"
