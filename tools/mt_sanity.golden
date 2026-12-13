@@ -1,4 +1,4 @@
-startpos   score cp 27 nodes 17230 bestmove e2e4
-open       score cp 42 nodes 12207 bestmove b5a4
-endgame    score cp 0 nodes 3489 bestmove f4g5
-queens     score cp 19 nodes 15533 bestmove c4d5
+startpos   score cp 26 nodes 44025 bestmove e2e4
+open       score cp 31 nodes 21216 bestmove b5a4
+endgame    score cp 0 nodes 2778 bestmove f4f3
+queens     score cp 28 nodes 35495 bestmove g1f3

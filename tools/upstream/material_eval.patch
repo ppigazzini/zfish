@@ -1,8 +1,8 @@
 diff --git a/src/evaluate.cpp b/src/evaluate.cpp
-index eb8f597ba..971b4ccdd 100644
+index 1fdb9197a..7e7622ee2 100644
 --- a/src/evaluate.cpp
 +++ b/src/evaluate.cpp
-@@ -51,6 +51,30 @@ Value Eval::evaluate(const Eval::NNUE::Network&     network,
+@@ -58,6 +58,30 @@ Value Eval::evaluate(const Eval::NNUE::Network&     network,
                       Eval::NNUE::AccumulatorCaches& caches) {
  
      assert(!pos.checkers());

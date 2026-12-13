@@ -1,10 +1,18 @@
-search frc-start depth=19 score=cp 23 nodes=300124 bestmove=e2e4
-search frc-mid   depth=20 score=cp 7 nodes=300304 bestmove=c2c3
+search frc-start depth=18 score=cp 15 nodes=300027 bestmove=f2f4
+search frc-mid   depth=20 score=cp 17 nodes=300319 bestmove=g2g3
 castle-OO Fen: qbrnnkrb/pppppppp/8/8/8/8/PPPPPPPP/QBRNNRKB b g - 1 1
 castle-OO Key: 0529B030E9DCED11
-eval frc-start Final evaluation      +0.13 (white side) [with scaled NNUE, ...]
-eval frc-mid   Final evaluation      +0.21 (white side) [with scaled NNUE, ...]
+eval frc-start Final evaluation      +0.16 (white side) [with scaled NNUE, ...]
+eval frc-mid   Final evaluation      +0.30 (white side) [with scaled NNUE, ...]
 sloppy-castling opt-off Nodes searched: 8 e1c1=false
 sloppy-castling opt-on  Nodes searched: 8 e1c1=false
 dup-castling-token 0 Fen: 4k3/8/8/8/8/8/8/RR1K4 w B - 0 1
 dup-castling-token 1 Fen: 4k3/8/8/8/8/8/R7/1R1K4 b B - 1 1
+dropped-right 0 Fen: 4k3/8/8/8/8/8/4K3/R6R w - - 0 1
+dropped-right 1 Fen: r6r/4k3/8/8/8/8/8/4K3 w - - 0 1
+dropped-right 2 Fen: 4k3/8/8/8/8/8/8/R6K w - - 0 1
+dropped-right 3 Fen: k6r/8/8/8/8/8/8/4K3 w - - 0 1
+dropped-right 4 Fen: 4k3/8/8/8/8/8/7R/4K3 w - - 0 1
+dropped-right 5 Fen: 4k3/r7/8/8/8/8/8/4K3 w - - 0 1
+dropped-right 6 Fen: 4k3/8/8/8/8/8/8/4K2R w - - 0 1
+dropped-right 7 Fen: r3k3/8/8/8/8/8/8/4K3 w - - 0 1

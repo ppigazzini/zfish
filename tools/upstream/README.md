@@ -98,7 +98,7 @@ construction while this table called the same state expected, and a lane that is
 a lane nobody reads.
 
 Every one is Zone-A — reached only by a MALFORMED or sloppy input, or by a non-default option —
-so none of them costs the bit-exact bridge anything: `upstream-parity` is OK at 1210779 with
+so none of them costs the bit-exact bridge anything: `upstream-parity` is OK at 2429098 with
 both in place.
 
 | gate / row | zfish vs upstream | owner | expires when |
@@ -197,6 +197,17 @@ construct zfish does not have:
 | `44d571fec` Use universal build code for arch detection, `1c6f497af` its revert | the pair nets to nothing upstream, and zfish's arch detection is `zig build`'s target query. |
 | `ac1437d5f` [CI] Allow repeat of final depth PV output | upstream's `tests/instrumented.py`. zfish's lanes are its own. |
 | `82d83dc7e` Use SIMD128 for slider attacks on wasm | a wasm-only branch of `attacks.h`. zfish builds no wasm target. |
+| `d911805c3` Constexpr line tables, remove constexpr limit flags | moves the line, between and ray-pass tables from `Attacks::init()` to compile time, identical by its own account, and lifts C++ constexpr-step limits. `bitboard.init` builds the same tables once at startup; where they are built is not what they hold. |
+| `81c865132` Fix stale comments and remove unused includes | C++ comments and `#include`s. |
+| `6ae0e8fb0` Skip array size header for trivially destructible types | the C++ `new[]` cookie in upstream's large-page allocator. zfish allocates through `page_alloc`, which has none. |
+| `480f76fd9` Unify pawn_single_push_bb with pawn_push | a C++ helper's spelling; zfish's pawn pushes were one function already. |
+| `1af972ef6` Skip zero NNUE input pairs on SSE2, `a810b9254` its widening refinement | the SSE2 tier's affine path. zfish's portable path already walks the nnz bitset and skips zero 4-byte groups; the pair layout would be a second scramble for a tier no gate here builds. |
+| `28dd41c6d` Delete the forward declaration of scale_evaluation | a C++ declaration. |
+| `15ee71a53` Remove a redundant condition, `feb944e2d` its revert | the pair nets to nothing upstream. |
+| `2c245709a` Name the two correction history types directly | C++ type aliases; upstream's binary is byte-identical. |
+| `fb49a3cb6` Notes on accumulator splitting | comments on the sparse affine's chain count. `nnue_affine.zig` already says upstream uses one chain at plain AVX2 and why zfish measured two. |
+| `29f9cb7be`, `2e01e797d`, `e24209a6d`, `86b3f2081` | upstream's Makefile and build scratch. zfish builds with `zig build`. |
+| `298f83a92`, `69777bf72` | upstream's CI workflows. zfish's lanes are its own. |
 
 The parts of `22dfb404` (*miscellaneous cleanups*) that did not need porting: `nodes[n].size() == 0`
 -> `empty()` and `threads.size() == 0` -> `empty()` name a C++ container idiom Zig has no
@@ -226,6 +237,12 @@ taken on this tree, not by a newer upstream sha of the same code:
 | `caff84455` Replace cuckoo hashing with Robin Hood hashing | ported in full (8192 slots from `key & 8191`, one-based probe distances in a byte, insert-swap, lookup stopping at a shorter resident; a unit test holds upstream's three `static_assert`s and fails under two mutations), bit-exact, then measured on one 1210779-node tree (`perf_counters`, 3 rounds, `bench 16 1 13`): avx512icl +0.203%, avx2 +0.100%, sse41 +0.051%, ssse3 +0.046%; callgrind (sse41) puts most of it in `searchImpl`, where the probe loop inlines. With the probe out of line: +0.245% / +0.039% / +0.029% / +0.026%. A loss at every tier either way, so the cuckoo pair stays. The sibling C port read it flat and carries it. |
 | `436a73c9f` move stack allocated `StateInfo`s into `Position` as a ringbuffer (not ported) | zfish has the shape upstream had before it: `StateInfo` on the search stack chained by `previous`, setup states in a heap `StateList`. The ring grows the extern 1064-byte `Position` by 512 x 224 bytes and touches the 15 files that hold or allocate a `StateInfo` and the 11 that read `.previous`. Its gain upstream is a smaller search frame, which is free here (docs/idiomatic-zig.md: one `sub rsp` whatever the size), while the `previous` step and the repetition walks' pointer chase would become `(idx +- i) & 511` index arithmetic -- more retired instructions per make, unmake and walk step. Upstream tested it as a non-regression simplification [-1.75, 0.25]. With no ring there is nothing to overwrite, so the walk clamp it needed (`aa6a76795`) is declined below. |
 | `821e0960b` Hyperbola quintessence on all platforms, retire magics | at AVX2+ it is `d8f77ce4`'s single-ray dual pass, declined above, so the magic tables cannot retire. Below AVX2, upstream's scalar `both_attacks_bb` (three byte-swap hyperbolas and the rank table) was ported for the paired and the single-ray queries, bit-exact: sse41 +1.66%, ssse3 +1.50% (`perf_counters`, 3 rounds, 1210779 nodes); the paired query alone +1.19% / +1.07%. A magic or PEXT lookup retires fewer instructions per ray than a hyperbola; upstream's case is the table footprint, which cycles cannot resolve here. |
+| `65a6fa730` Remove dead null-check branches in Worker::do_move | the null guard was never zfish's shape; what remains is reading the moved piece before the make, which measured avx512icl +0.0014% (+0.09M, 9 of 9 rounds) against -0.04..-0.06% at the other three tiers. |
+| `8f523c51f` Remove dead en passant check in evasion generation | instruction-flat: avx512icl +1.2k median over 9 rounds, higher in 5 of 9; -3k at the other tiers. A claim about prediction bought with no instruction is not one this rule prices. |
+| `6d8ba9517` Shrink sliding attack tables and reuse diagonal masks | the 32-byte `DualMagic` needs a free vector lane for the square; at avx512icl zfish's GFNI rank fills it, so the layout cannot exist there without restoring the rank table the GFNI path retired. mcfish measured the port +0.29%/+0.59%. |
+| `acfa0bb74` (its insert half) | the alignr/min respelling of `MoveSorter.insert`: avx512icl +0.033% over 9 rounds. The scan from the first quiet IS ported, below. |
+| `88fe5abc3` Faster movepick sorting on targets without AVX512 | not written: a vector rank sort trades instructions for mispredicts by construction (upstream: +55M..+176M instructions a bench; mcfish's port of the same algorithm: Ir +0.58%/+0.48% and I1 misses +3.6%/+2.8% at sse41/avx2), and a sub-1% cycle claim cannot be resolved on this box. |
+| `288f52c78` Fix history prefetches | zfish prefetches each correction row's `[0]` bucket, which misses the next side's line only where the 20-byte pair straddles one. Five spellings of the right target, B-A at avx512icl/avx2/sse41/ssse3: `[row][next]` +0.261/+0.083/+0.079/+0.072%; flat from pos -0.053/+0.038/+0.034/+0.031%; `them` passed +0.028/+0.011/-0.059/-0.054%; stored flat mask +0.013/+0.002/-0.070/-0.064%; side from key bit 0 -0.073/+0.032/+0.022/+0.020%. Each loses at a tier, and the locality it buys is one callgrind cannot see. |
 
 **Declined although functional** — each of these changes behaviour only where no bench, golden
 or walk reaches, and each lost on the deterministic axis in every shape tried, so neither is
@@ -330,6 +347,32 @@ stops being a port:
 | `e345d9655` | `iterativeDeepening`'s `best_value` becomes a `const` bound inside the aspiration loop; its `-VALUE_INFINITE` was never observed. Code-identical at all four tiers. |
 | `aa49a249a` | optimism goes: the blend is `nnue + nnue * correl / 65536`, and `search.optimism`, `EvalInput.optimism` and every carrier of the per-colour pair go with it. Bench 1138730. |
 | `3e8fde754` | the null move's static-eval term is capped at half the ply, `clamp((staticEval - beta) / 256, 0, ply / 2)`, which upstream measured fixing mates a large static margin near the root had reduced the null search past. Bench 1210779. |
+| `d0401bd03` | `plies_from_null` becomes the one repetition-window field upstream caches, not a min of two read per walk: -0.096/-0.066/-0.040/-0.036% at avx512icl/avx2/sse41/ssse3. |
+| `54845c3eb` | qsearch's futility and move-count pruning take promotions too. Bench 1380383. |
+| `8d4320f31` | the FEN castling loop takes upstream's shape: the rook nearest the corner between king and corner, or a lettered file. Every outcome is the old scan's but one, the refusal now quoting the right as typed (`Got: x`, not `X`). |
+| `7f531dcd9` | the pawn correction counter splits on whether any queen is on the board (`pawn[2]`); the make prefetches the bundle start, as upstream does. Bench 1546769. |
+| `88337401b` | the correlation term leaves the evaluation's scaling. Bench 1128273. |
+| `5bdfd3e1f` | a ttPv LMR's tt-value term counts only on a stored value. Bench 1291032. |
+| `7a41728ab` | VVLTC: about a hundred search constants. Bench 1627791. |
+| `ef09b98c6` | past the first iteration every root move searches at least a ply deep. Bench 1664096. |
+| `eb0403f1d` | the capture history gains a to-attacked index, `[16][64][2][8]`. Bench 1519946. |
+| `acfa0bb74` | `partialInsertionSort` tests the first quiet against the limit too, from an empty `MoveSorter`. Bench 1422839. |
+| `cc5e425ce` | the stats update a ply deeper when the static eval did not foresee the best value. Bench 1537832. |
+| `14708a2b0` | `updateAllStats` drops the `prev_sq` test its caller implies: -0.008/-0.005/-0.003/-0.003%. |
+| `39a2bc72f` | Step 18's LMR adjustments are skipped at a non-PV depth 1: -0.257/-0.289/-0.189/-0.172%. |
+| `96b1f64ec` | a null move that fails low within 57 of beta takes a ply off the search. Bench 1473344. |
+| `ee8891730` | an unsearched skill pick takes its previous losing line as a lower bound (`search_id.skillPickBounds`). |
+| `c21ee1e9f` | the forward pass scales to 600 itself and `OutputScale` goes: -0.032/-0.021/-0.015/-0.013%. |
+| `12e807704` | the fail-high recovery goes. Bench 2838585. |
+| `4b89b17c5` | every root move's PV search is floored at depth 1. Bench 2527516. |
+| `d1579d706` | the hybrid step takes any refresh point on the king's half, recovering the boards between (`nnue_acc_update.tryHybridUpdate`): -0.593/-0.381/-0.612/-0.692%. |
+| `4c3a14e8d` | with the root in the tablebases, MultiPV lines sort by `tb_rank` first, raised for a proven mate and lowered for a proven mated-in (`search_id.rootLessTb`). |
+| `a37ad9c85` | the capture history is keyed once, before the move (`search_acc.captureEntry`), and the stack keeps the entry. Bench 3231254. |
+| `7924889cb` | each root move's previous line is seeded with the move, so an immediate `stop` reports no bare `pv`. |
+| `8ba621c88` | a root with no legal move waits for `stop` or `ponderhit` under `go infinite`/`go ponder`; the wait after the depth loop was already here. |
+| `22586d22a` | upstream's three stop-handling tests, plus a mate-in-one wait, are `parity-async` invariants 4-7. |
+| `bd7666cf4` | a root the tablebases call decisive seeks a mate from the first iteration; the probe's TB score is named `value_tb`. |
+| `5266764b1` | `export_net` answers `No embedded network to export`, as upstream's embedding-off build does; the writer, the `export-net` golden and arch-determinism's round-trip go with it. |
 
 **They pay, and that is a separate measurement.** Ablating the hybrid step and the shared
 walk together (both routes off, same node count, so one tree with two amounts of work)
