@@ -188,10 +188,11 @@ pub const RootMove = extern struct {
     pv: RootPVMoves = .{},
     previous_pv: RootPVMoves = .{},
 
-    /// Push m onto the pv in init(m).
+    /// Push m onto the pv and the previous pv in init(m) (upstream 7924889cb).
     pub fn init(m: Move) RootMove {
         var rm = RootMove{};
         rm.pv.pushBack(m);
+        rm.previous_pv.pushBack(m);
         return rm;
     }
 

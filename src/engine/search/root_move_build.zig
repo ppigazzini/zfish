@@ -93,6 +93,9 @@ fn rootMovesCreateRanked(items: [*]const RankedRootMove, count: usize) ?[]search
         rm.pv.reserve(1 + search_types.pv_capacity);
         rm.previous_pv.reserve(1 + search_types.pv_capacity);
         rm.pv.pushBack(items[i].raw_move);
+        // Seed the previous line too: a stop before the first iteration reports it, and an
+        // empty one ends the info line in a bare `pv` (upstream 7924889cb).
+        rm.previous_pv.pushBack(items[i].raw_move);
     }
     return elems;
 }

@@ -268,7 +268,33 @@ pub fn runAsync(gpa: std.mem.Allocator, io: Io, bin: []const u8) noreturn {
     if (!moveIsLegal(gpa, io, bin, "position startpos", wedge_move))
         fail("async: bestmove '{s}' after a mid-search `setoption` is not legal from the start position", .{wedge_move});
 
-    std.debug.print("async: OK (3 of 3 invariants: a stray `stop` answers nothing and stays up -> {s}; `quit` inside an infinite search exits clean; `setoption` inside one still answers -> {s})\n", .{ idle_move, wedge_move });
+    // 4. A `stop` sent straight after `go infinite` still reports a line on every PV.
+    //
+    // The stop races the first iteration and usually wins, and then the report falls back
+    // to each root move's PREVIOUS line, which nothing had seeded: every info line ended in
+    // a bare `pv` (upstream 7924889cb; 20 runs of 20 before the fix here). A run the
+    // iteration wins reports its own line, so this can only fail on the defect. MultiPV 3
+    // puts three root moves through the fallback rather than one.
+    var e: Interactive = undefined;
+    e.init(io, gpa, bin) catch fail("async: spawn failed for the immediate-stop case", .{});
+    e.send("setoption name MultiPV value 3\nposition startpos\ngo infinite\nstop\n");
+    if (!e.fillUntil("\nbestmove"))
+        fail("async: no bestmove after `go infinite` and an immediate `stop`", .{});
+    var info_lines: usize = 0;
+    var el = lines(e.buffered());
+    while (el.next()) |raw| {
+        const line = std.mem.trimEnd(u8, trimCR(raw), " ");
+        if (!startsWith(line, "info depth")) continue;
+        info_lines += 1;
+        if (std.mem.endsWith(u8, line, " pv"))
+            fail("async: an immediate `stop` reported an empty pv: '{s}'", .{line});
+    }
+    if (info_lines == 0)
+        fail("async: an immediate `stop` reported no info line to check", .{});
+    if (!e.finish())
+        fail("async: the engine did not exit cleanly after an immediate `stop`", .{});
+
+    std.debug.print("async: OK (4 of 4 invariants: a stray `stop` answers nothing and stays up -> {s}; `quit` inside an infinite search exits clean; `setoption` inside one still answers -> {s}; an immediate `stop` reports {d} info line(s), none with an empty pv)\n", .{ idle_move, wedge_move, info_lines });
     std.process.exit(0);
 }
 

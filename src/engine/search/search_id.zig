@@ -413,8 +413,7 @@ test "skillPickBounds: an unsearched pick takes its previous losing line as a lo
     var rm = RootMove.init(0x0123);
     defer rm.deinit();
     rm.previous_score = lost;
-    rm.previous_pv.pushBack(0x0123);
-    rm.previous_pv.pushBack(0x0456);
+    rm.previous_pv.pushBack(0x0456); // init seeds the move itself
     rm.inexact_upper = true;
     skillPickBounds(&rm, 0);
     try std.testing.expectEqual(lost, rm.score);
