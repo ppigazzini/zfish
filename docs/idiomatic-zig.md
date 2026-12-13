@@ -566,9 +566,12 @@ pub fn repoPath(b: *std.Build, sub: []const u8) []const u8 { ... }  // a path
 pub fn repoDir(b: *std.Build) std.Io.Dir { ... }                    // a handle
 ```
 
-The build root is `root: Cache.Path` today and was `build_root: Cache.Directory` one
-release ago, so both shims read the same field from the same owner; a caller that needs the
-directory handle rather than the path must not open a second read of it. `zig build
+The build root is the `root: Cache.Path` field on 0.17, the `root()` method over
+`b.package` on the pinned master, and was `build_root: Cache.Directory` one release before
+0.17, so both shims read it through one private `buildRoot` in the same owner; a caller
+that needs the directory handle rather than the path must not open a second read of it.
+The step registry moved behind `b.package` in the same master change, so it has the same
+owner. `zig build
 build-version-lint` refuses a bypass, and runs inside `parity`.
 
 **A `std.Build` break is a CONFIGURE error, and that is what makes it expensive.**
@@ -585,6 +588,9 @@ The spellings this tree uses, each against the one it replaced:
 | --- | --- | --- |
 | `b.build_root.path` / `b.root.root_dir.path` | `config.repoPath(b, sub)` | the field has been renamed across releases; one owner absorbs the next rename |
 | `b.build_root.handle` | `config.repoDir(b)` | the same field, as an `Io.Dir` |
+| `b.top_level_steps` | `config.topLevelSteps(b)` | a `b.package` field on master (0.18.0-dev.1708), the same map type on both |
+| `walker.deinit()` on an `Io.Dir.Walker` | `std_compat.walkerDeinit(&walker, io)` | master passes the `Io`. A tool is its own root module and cannot import `build/config.zig`, so the tools' spellings live in `tools/std_compat.zig`, imported by relative path |
+| `std.Target.aarch64.cpu.generic` | `std_compat.genericCpuModel(.aarch64)` | master renamed the model `armv8a` and made `Cpu.Model.generic` return an optional; the shim unwraps it |
 | `b.pathFromRoot(x)` | `config.repoPath(b, x)` | removed |
 | `b.getInstallPath(.bin, …)` | `run.addArtifactArg2(exe, .{})` | removed, and 0.17 deprecates the old `addArtifactArg` with the rest of the path-taking `add*Arg` family. The child gets a path RELATIVE to its own cwd; a script that `cd`s before running it must anchor it first, as `tsan_race.sh` and `upstream_parity.sh` do — std's own advice is to accept a relative path rather than set `.make_absolute`, which not every host supports. A binary launched as `./../zig-out/bin/stockfish` also resolves its own directory differently from one launched by absolute path |
 | a configure-time read alone — a `git` call, a file read in `build()` | the read plus `b.dependOnFileContents` / `b.dependOnFileMetadata` on what it reads | 0.17 caches the configure phase on its sources and flags, not on what it spawns or opens, so an undeclared read is served stale: the version banner kept naming a previous commit. `config.readGitInfo` follows git's HEAD reflog, the way Zig's own `build.zig` does |
@@ -592,7 +598,7 @@ The spellings this tree uses, each against the one it replaced:
 | `std.builtin.OptimizeMode`, `.ReleaseFast` / `.ReleaseSafe` / `.Debug` | `std.lang.Optimize`, `.fast` / `.safe` / `.debug` | the old names are deprecated aliases slated for removal after 0.18; on the command line, `-Doptimize=safe` |
 | `@intFromEnum` / `@enumFromInt` | `@backingInt` / `@fromBackingInt` | renamed in 0.17, and 0.17's `zig fmt` rewrites the old names in place |
 | `std.fmt.bufPrint`, `std.fmt.allocPrint(gpa, …)`, `std.mem.indexOf*`, `std.fs.path`, `std.heap.DebugAllocator` | `std.mem.print`, `gpa.print(…)`, `std.mem.find*`, `std.Io.Dir.path`, a tool's `init.gpa` | deprecated in 0.17, which marks them only in doc comments, so they compile until a release deletes them. The two print forms were wrappers, not aliases, so the engine's output code re-inlines: its machine code moves, the bench's instruction count does not |
-| `builtin.cpu` / `builtin.os`, `std.builtin.*`, `Io.Reader.readAlloc` | `builtin.target.cpu` / `builtin.target.os`, `std.lang.*`, `Io.Reader.readAllocAll` | deprecated in 0.17 and removed in 0.18, and every tier selection reads `builtin.target.cpu`. The master pin still resolves all of them, so that lane cannot see them go until a snapshot drops them |
+| `builtin.cpu` / `builtin.os`, `std.builtin.*`, `Io.Reader.readAlloc` | `builtin.target.cpu` / `builtin.target.os`, `std.lang.*`, `Io.Reader.readAllocAll` | deprecated in 0.17 and removed in 0.18, and every tier selection reads `builtin.target.cpu`. The master pin has dropped `readAlloc` and still resolves the other three, so that lane cannot see those go until a snapshot drops them |
 | `std.meta.Int(sign, bits)` | `@Int(sign, bits)` | a builtin survives std renames |
 | `[_]u8{0} ** N` | `@splat(0)` | 0.17 rejects `**` after `}`/`)`, and its own `zig fmt` mangles it to `* *`. Nested: `@splat(.{...})`; a repeated string: `++ @as([N]u8, @splat('A'))` |
 | `a * b >> c`, `a * b \| c`, `a * b % c`, `a ^ b * c` | `(a * b) >> c`, `(a * b) \| c`, `(a * b) % c`, `a ^ (b * c)` | 0.18 master rejects a multiplication mixed with a shift, a bitwise operator or `%` as "ambiguous operator precedence". Bracket it the way 0.17 parsed it and no instruction moves: only `.debug_info` columns differ. It is a parse error, so `zig ast-check` under the pin finds it in every file with no build, one site per file per run, including files no lane's tier compiles |

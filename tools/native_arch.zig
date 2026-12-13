@@ -6,6 +6,7 @@
 /// (strongest -> weakest, first match wins), and archConfigFor in build.zig maps each returned name
 /// to its -mcpu feature set.
 const std = @import("std");
+const std_compat = @import("std_compat.zig");
 
 fn hasX86(cpu: std.Target.Cpu, f: std.Target.x86.Feature) bool {
     return std.Target.x86.featureSetHas(cpu.features, f);
@@ -79,6 +80,6 @@ test "baseline x86_64 -> generic x86-64" {
 }
 
 test "aarch64 with dotprod -> armv8-dotprod" {
-    const cpu = std.Target.Cpu{ .arch = .aarch64, .model = &std.Target.aarch64.cpu.generic, .features = std.Target.aarch64.featureSet(&.{.dotprod}) };
+    const cpu = std.Target.Cpu{ .arch = .aarch64, .model = std_compat.genericCpuModel(.aarch64), .features = std.Target.aarch64.featureSet(&.{.dotprod}) };
     try std.testing.expectEqualStrings("armv8-dotprod", detectArchFromCpu(cpu));
 }

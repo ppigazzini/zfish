@@ -44,6 +44,7 @@
 //! -- distinct, so a broken invocation cannot read as a fuzzing verdict.
 
 const std = @import("std");
+const std_compat = @import("std_compat.zig");
 const Io = std.Io;
 
 /// Mirror `std.Build.abi.fuzz.SeenPcsHeader`'s leading fields. Only the first three usizes are
@@ -84,7 +85,7 @@ fn collect(gpa: std.mem.Allocator, io: Io, cache_dir: []const u8) ![]Entry {
     defer dir.close(io);
 
     var walker = try dir.walk(gpa);
-    defer walker.deinit();
+    defer std_compat.walkerDeinit(&walker, io);
     while (try walker.next(io)) |ent| {
         if (ent.kind != .file) continue;
         const body = dir.readFileAlloc(io, ent.path, gpa, .limited(@sizeOf(Header))) catch |err| switch (err) {

@@ -2,7 +2,7 @@
 # Cross-version build-script gate: the version shims have ONE owner, and nothing else
 # names a std.Build field that only one supported compiler has.
 #
-# WHY THIS EXISTS, AND WHY IT IS NOT PARANOIA. zfish targets Zig 0.17.0 and tracks Zig
+# WHY THIS EXISTS, AND WHY IT IS NOT PARANOIA. zfish targets Zig 0.17.1 and tracks Zig
 # master in a non-blocking lane. `build/config.zig` owns every read of a std.Build field
 # whose name a compiler release has changed -- the build root is `root: Cache.Path` today,
 # and it was `build_root: Cache.Directory` one release ago -- so the rest of the build never
@@ -19,8 +19,8 @@
 # signal to read.
 #
 # So the rule is structural rather than advisory: outside `build/config.zig`, no build
-# file may name `build_root` or `b.root`. The shim is the interface; this is what makes
-# it one.
+# file may name `build_root`, `b.root` or `top_level_steps`. Zig master moved the last two
+# behind `b.package` (0.18.0-dev.1708). The shim is the interface; this is what makes it one.
 #
 # The second list is the retired-API set, each with the spelling that replaced it: APIs a
 # supported compiler removed, and APIs the current one deprecates, which it marks only in
@@ -59,7 +59,7 @@ note() { printf '  %-22s %s\n' "$1" "$2"; }
 # explaining the rule does not trip it. `# ` and `// ` lines are dropped first.
 for f in "${FILES[@]}"; do
     [ "$f" = "$OWNER" ] && continue
-    hits="$(sed 's://.*::' "$ROOT/$f" | grep -nE '\.build_root\b|\.root\.root_dir\b' || true)"
+    hits="$(sed 's://.*::' "$ROOT/$f" | grep -nE '\.build_root\b|\.root\.root_dir\b|\bb\.root\b|\.top_level_steps\b' || true)"
     [ -z "$hits" ] && continue
     while IFS= read -r line; do
         note "SHIM BYPASSED" "$f:${line%%:*} names a version-dependent std.Build field"

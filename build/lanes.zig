@@ -71,7 +71,7 @@ pub fn classify(b: *std.Build, aggregates: []const *std.Build.Step) []const Clas
     // nothing, but re-walking the graph inside the inner loop would not be.
     const Root = struct { name: []const u8, step: *std.Build.Step, set: std.AutoHashMap(*std.Build.Step, void) };
     var roots: std.ArrayList(Root) = .empty;
-    var it = b.top_level_steps.iterator();
+    var it = config.topLevelSteps(b).iterator();
     while (it.next()) |entry| {
         const step = &entry.value_ptr.*.step;
         var set: std.AutoHashMap(*std.Build.Step, void) = .init(gpa);

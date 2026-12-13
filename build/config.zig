@@ -18,8 +18,20 @@ const hasMacro = arch_cfg.hasMacro;
 const resolveArch = arch_cfg.resolveArch;
 const native_arch = arch_cfg.native_arch;
 
+/// The build root, as a `Cache.Path`: the `root` field of `std.Build` on 0.17, and the
+/// `root()` method over its `package` on Zig master. Every read below goes through this.
+fn buildRoot(b: *std.Build) std.Build.Cache.Path {
+    return if (comptime @hasField(std.Build, "root")) b.root else b.root();
+}
+
+/// The build's top-level steps by name: a field of `std.Build` on 0.17 and of its `package`
+/// on Zig master, the same map type on both. Same rule as the build root: one owner.
+pub fn topLevelSteps(b: *std.Build) *std.array_hash_map.String(*std.Build.Step.TopLevel) {
+    return if (comptime @hasField(std.Build, "top_level_steps")) &b.top_level_steps else &b.package.top_level_steps;
+}
+
 /// Resolve a repo-root-relative path to an absolute string, from the build root that
-/// std.Build carries as `root: Cache.Path`. The whole build shares this one definition.
+/// std.Build carries as a `Cache.Path`. The whole build shares this one definition.
 ///
 /// THIS FILE IS THE ONLY PLACE THAT MAY NAME THAT FIELD. A `std.Build` field break is a
 /// CONFIGURE error, so it takes down every step of a compiler's lane at once -- exe, test,
@@ -29,13 +41,14 @@ const native_arch = arch_cfg.native_arch;
 pub fn repoPath(b: *std.Build, sub: []const u8) []const u8 {
     // The root is a Cache.Path: a directory plus a sub-path within it, and the sub-path is
     // "" only when the build root IS the directory. Carry it rather than assume.
-    return b.pathResolve(&.{ b.root.root_dir.path orelse ".", b.root.sub_path, sub });
+    const root = buildRoot(b);
+    return b.pathResolve(&.{ root.root_dir.path orelse ".", root.sub_path, sub });
 }
 
 /// Hand back the build root as an open directory, for the reads that want a handle rather
 /// than a path. Same field, same single owner.
 pub fn repoDir(b: *std.Build) std.Io.Dir {
-    return b.root.root_dir.handle;
+    return buildRoot(b).root_dir.handle;
 }
 
 const TargetOs = enum { linux, windows, macos };
@@ -89,7 +102,7 @@ fn readGitInfo(b: *std.Build) GitInfo {
 /// uses. A worktree's `.git` is a file naming the directory that holds its reflog.
 fn dependOnGitHead(b: *std.Build) void {
     const io = b.graph.io;
-    const dot_git = b.root.openFile(io, ".git", .{ .allow_directory = false }) catch |err| switch (err) {
+    const dot_git = buildRoot(b).openFile(io, ".git", .{ .allow_directory = false }) catch |err| switch (err) {
         error.IsDir => return b.dependOnFileMetadata(b.path(".git/logs/HEAD")),
         // Not a checkout, so there is no HEAD to follow, and readGitInfo finds none either.
         else => return,

@@ -27,6 +27,7 @@
 //! subgraph separately and clearly labelled.
 
 const std = @import("std");
+const std_compat = @import("std_compat.zig");
 const Io = std.Io;
 const arch_graph = @import("arch_graph.zig");
 
@@ -163,7 +164,7 @@ pub fn main(init: std.process.Init) !void {
     var dir = try Io.Dir.cwd().openDir(io, "src", .{ .iterate = true });
     defer dir.close(io);
     var walker = try dir.walk(gpa);
-    defer walker.deinit();
+    defer std_compat.walkerDeinit(&walker, io);
     // Two spellings per file: `fpaths` is what the platform will open, `fnames` is the key
     // everything else is compared against. They differ only on Windows, and only there does
     // conflating them break anything -- silently, and in the direction that reports success.

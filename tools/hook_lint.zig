@@ -31,6 +31,7 @@
 //! Rule 4 is the one with teeth. Rules 1-3 keep the mechanism legible.
 
 const std = @import("std");
+const std_compat = @import("std_compat.zig");
 const Io = std.Io;
 
 const baseline: usize = 31;
@@ -84,7 +85,7 @@ pub fn main(init: std.process.Init) !void {
     var dir = try Io.Dir.cwd().openDir(io, "src", .{ .iterate = true });
     defer dir.close(io);
     var walker = try dir.walk(gpa);
-    defer walker.deinit();
+    defer std_compat.walkerDeinit(&walker, io);
     while (try walker.next(io)) |entry| {
         if (entry.kind != .file) continue;
         if (!std.mem.endsWith(u8, entry.path, ".zig")) continue;

@@ -29,6 +29,7 @@
 // glob came back under the floor -- a shrunk subject reports OK).
 
 const std = @import("std");
+const std_compat = @import("std_compat.zig");
 const Io = std.Io;
 
 /// Refuse a subject that lost its members. Every extraction failure in this tree has been a
@@ -89,7 +90,7 @@ pub fn main(init: std.process.Init) !void {
     };
     defer dir.close(io);
     var walker = try dir.walk(arena);
-    defer walker.deinit();
+    defer std_compat.walkerDeinit(&walker, io);
     while (try walker.next(io)) |entry| {
         if (entry.kind != .file) continue;
         if (!std.mem.endsWith(u8, entry.path, ".golden")) continue;
