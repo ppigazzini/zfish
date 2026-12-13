@@ -191,8 +191,11 @@ pub fn iterativeDeepening(wl: *worker_layout.WorkerLayout) u8 {
             var beta = @min(avg + delta, q_value_inf);
 
             // Ask once per root line, not per node, whether this line is hunting a mate
-            // (upstream 513ce0752): the answer holds through every aspiration re-search.
-            ctx.seek_mate = search.seekMate(seek_mate_threshold, id.root_moves[id.pv_idx.*].previous_score);
+            // (upstream 513ce0752): the answer holds through every aspiration re-search. A
+            // root the tablebases call decisive hunts one from the first iteration (upstream
+            // bd7666cf4): its search may never see the TB score that would set it.
+            ctx.seek_mate = search.seekMate(seek_mate_threshold, id.root_moves[id.pv_idx.*].previous_score) or
+                (wl.tb_config.root_in_tb and sv.isDecisive(id.root_moves[id.pv_idx.*].tb_score));
 
             var failed_high_cnt: i32 = 0;
             while (true) {

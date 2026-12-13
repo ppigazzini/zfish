@@ -26,6 +26,8 @@ const value_infinite: i32 = 32001;
 const value_tb_win_in_max_ply: i32 = 31507;
 const value_tb_loss_in_max_ply: i32 = -31507;
 const max_ply: i32 = 246;
+/// Upstream's VALUE_TB, the score a proven tablebase win carries (bd7666cf4 names it in the probe).
+const value_tb: i32 = value_mate - max_ply - 1;
 const max_dtz: i32 = 1 << 18;
 const square_count: usize = 64;
 const white_oo: u8 = 1;
@@ -49,11 +51,11 @@ const wdl_to_rank = [_]i32{
 };
 
 const wdl_to_value = [_]i32{
-    -value_mate + max_ply + 1,
+    -value_tb,
     value_draw - 2,
     value_draw,
     value_draw + 2,
-    value_mate - max_ply - 1,
+    value_tb,
 };
 
 /// Re-export TbConfig from its std-only leaf: the Worker embeds one, this module
@@ -299,7 +301,7 @@ fn rankRootMovesDtz(
 
         ranked_move.tb_rank = rank;
         ranked_move.tb_score = if (rank >= bound)
-            value_mate - max_ply - 1
+            value_tb
         else if (rank > 0)
             @divTrunc(@max(@as(i32, 3), rank - (@divTrunc(max_dtz, 2) - 200)) * pawn_value, 200)
         else if (rank == 0)
@@ -307,7 +309,7 @@ fn rankRootMovesDtz(
         else if (rank > -bound)
             @divTrunc(@min(@as(i32, -3), rank + (@divTrunc(max_dtz, 2) - 200)) * pawn_value, 200)
         else
-            -value_mate + max_ply + 1;
+            -value_tb;
     }
 
     return .success;
