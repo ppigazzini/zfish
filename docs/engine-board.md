@@ -4,9 +4,11 @@ The board subsystem owns the chess representation and everything that can be
 decided from it alone: the `Position` object, bitboard attack tables, legal move
 generation, Zobrist hashing, draw detection, and FEN. It lives in
 `src/engine/board/` at the bottom of the engine zone — it imports nothing outside
-`engine/`, and nothing in it reaches for the NNUE or the OS. The one edge upward
-is `position.zig`'s `@import("search")`, declared at the top of the file and
-unused in its body. See
+`engine/`, and nothing it ships reaches for the NNUE or the OS (its fuzz root,
+`fuzz_targets.zig`, drives the evaluation as a test). Its edges upward reach the
+state layer — `position.zig` and `move_do.zig` import `worker_histories`, and
+`position.zig` `worker_layout` too — plus `position.zig`'s `@import("search")`,
+declared at the top of the file and unused in its body. See
 [architecture.md](architecture.md) for the zones and the module graph; the Zig
 patterns behind the hot path are in [idiomatic-zig.md](idiomatic-zig.md);
 build and gate commands are in [CONTRIBUTING](../CONTRIBUTING.md).
@@ -27,7 +29,7 @@ other leaves, so the board graph is a DAG with `position` at its root.
 | `bitboard_geom.zig` | pure square/file/rank math and the from-scratch attack generators used to build the tables |
 | `bitboard.zig` | the runtime magic-bitboard slider tables, the `bothAttacks` dispatch and `bothAttacksMagic`, leaper and pseudo-attack tables, `between` / `line` / `rayPass` / `diag` / `antiDiag` |
 | `bitboard_dual.zig` | the AVX2 dual-hyperbola-quintessence path: `DualMagic`, `dual_magics`, `rank_attacks`, `initDualMagics`, `bothAttacksAvx2`, and the `use_avx2` / `use_gfni_rank` tier gates |
-| `move_do_pieces.zig` | the board mutators — `putPiece` / `removePiece` / `movePieceQuiet` / `swapPiece` and their `*Dts` threat-recording forms, with all six `updatePieceThreats` call sites |
+| `move_do_pieces.zig` | the board mutators — `putPiece` / `removePiece` / `movePieceQuiet` / `swapPiece` and their `*Dts` threat-recording forms, with all four `updatePieceThreats` and both `updatePieceThreatsRays` call sites |
 | `threats_write_avx512.zig` | the AVX-512 threat writer: compress, `permutexvar` and the unmasked 16-word store |
 | **Position** | |
 | `position.zig` | the facade: re-exports, `initRuntime()`, self-registration of the snapshot hook |
@@ -193,9 +195,9 @@ per update — outgoing (PC on S threatens each square in `threatened`) and
 incoming (each square in `sliders`/`incoming` threatens PC on S) — plus
 `processSliders` for the discovered-threat half when `compute_ray` is set.
 
-**Both of its flag parameters are `comptime`.** `compute_ray` always was; `put_piece`
-became one, and the tell was the profile rather than the source. All six call sites in
-`move_do_pieces.zig` pass a literal — `putPiece` true, `removePiece` false, `movePiece` and
+**Both of its flag parameters are `comptime`.** All six call sites in
+`move_do_pieces.zig` — four of `updatePieceThreats`, two of `updatePieceThreatsRays` —
+pass a literal — `putPiece` true, `removePiece` false, `movePiece` and
 `swapPiece` false then true — and the parameter is read where it costs: inside
 `processSliders`' loop where both records take it, again in each of the two trailing
 loops, and stored into the template of every `DirtyThreat`, so it occupied a register
@@ -219,8 +221,8 @@ pieces from the board register with no memory access, and one ternary-logic op
 (`llvm.x86.avx512.pternlog.d.512`, truth table 254 = `A|B|C`) ORs a fixed template
 word together with the two fields that vary (the square list and the piece
 lookup, each shifted into its packed position). The store writes all 16 words
-(64 bytes) unconditionally — `DirtyThreats.list_values` is `DIRTY_THREAT_MAX`
-(96) wide with a 16-slot tail past ordinary usage precisely so this cannot run
+(64 bytes) unconditionally — `DirtyThreats.list_values` is 96 wide (upstream's
+`DirtyThreatList` capacity) with a 16-slot tail past ordinary usage precisely so this cannot run
 off the end; only the first `popCount(mask)` words are meaningful, and
 `list_size` advances by exactly that many.
 
@@ -264,7 +266,7 @@ two.
 `computeMagicIndex` has two forms, chosen at comptime by the BMI2 target feature.
 On BMI2 targets it drops the multiply and per-square shift for a single
 `@pext(occupied, mask)` — the mask bits compact into a dense `[0, 2^popcount)`
-index directly, upstream's PEXT layout. `initMagics` fills the table by that same
+index directly. `initMagics` fills the table by that same
 index, so both forms are collision-free and return the bit-identical attack set;
 the fixed-shift multiply/shift form stays for non-BMI2 targets. Because the pext
 fill never collides, the magic search on a BMI2 build validates on its first
@@ -279,14 +281,15 @@ en-passant case and `seeGe`'s queen branch (both legality). Sites that want only
 ray — `seeGe`'s pawn/bishop/rook branches, movegen's slider loop, `legal`'s slider test,
 `movegen.computeThreats`' walk — call plain `attacks()`, as upstream's `see_ge` and
 its threat bitboards call a single `attacks_bb`. That call is a
-magic/PEXT lookup on EVERY tier, and at `use_avx2` this is a deliberate divergence:
-upstream's `attacks_bb(pt, s, occupied)` runs the dual pass there too and keeps the lane
-asked for. The two are value-identical, and upstream's form measured more instructions
-here on an identical tree at every AVX2+ tier (the `d8f77ce4` row in
-`tools/upstream/README.md`), so this tree does not carry it.
+magic/PEXT lookup on EVERY tier, and that is a deliberate divergence on every tier:
+upstream's `attacks_bb(pt, s, occupied)` runs `both_attacks_bb` — the vector dual pass
+at AVX2, three scalar hyperbolas and a rank table below it — and keeps the lane asked
+for. The two are value-identical, and upstream's form measured more instructions here on
+an identical tree at every AVX2+ tier and at sse41 and ssse3 (the `d8f77ce4` and
+`821e0960b` rows in `tools/upstream/README.md`), so this tree does not carry it.
 
-At `use_avx2` (comptime, tracking upstream's `USE_DUAL_HYPERBOLA_QUINT`,
-`#elif defined(USE_AVX2)`) `bothAttacks` runs upstream's dual hyperbola quintessence
+At `use_avx2` (comptime, tracking the `#ifdef USE_AVX2` branch of upstream's
+`both_attacks_bb`) `bothAttacks` runs upstream's dual hyperbola quintessence
 instead of two magic lookups. Per square, `DualMagic` holds the file, the two
 diagonals and the rank as one `@Vector(4, u64)`, in the order {file, diagonal, rank,
 antidiagonal} — the RANK lane (index 2) is the zero one below `use_gfni_rank`, not the
@@ -295,10 +298,10 @@ and `rr = 2*squareBb(63-s)`. One pass computes all three rays together:
 `fwd = (occupied & masks) - r`, `rev = byteSwap(byteSwap(occupied & masks) - rr)`,
 `result = (fwd ^ rev) & masks` — the classic o-2r hyperbola-quintessence identity,
 run on 3 lanes at once instead of one ray at a time. The bishop set is `result[1] |
-result[3]`, which LLVM lowers to `vextracti128` + `vpor`. Upstream `205f0052` reorders its
-lanes to {file, diagonal, antidiagonal, unused} so a `vpermq` pairs the diagonals; here
-that kernel is op-for-op the same length and measured more instructions whole-engine, so
-it is not carried (`tools/upstream/README.md`). Below `use_gfni_rank` the rank ray is the one
+result[3]`, which LLVM lowers to `vextracti128` + `vpor`. Upstream's lanes are
+{diagonal, antidiagonal, file, square} — the square rides in the lane this tree gives the
+rank (`6d8ba9517`), a layout that cannot exist at `avx512icl`, where the GFNI rank fills
+that lane — so it is not carried (`tools/upstream/README.md`). Below `use_gfni_rank` the rank ray is the one
 direction the trick cannot fold in (a rank's 8 squares share a byte under a
 per-lane byte-reversal), so it comes from `rank_attacks[file][inner_occupancy]`, a
 64-entry-per-file `comptime` table built from `slidingAttack(ROOK, file, occ6 << 1)` —
@@ -319,19 +322,20 @@ bits without also rebuilding the table from `occ` instead of `occ6 << 1` returns
 for the wrong occupancy.
 
 Below `use_avx2`, `bothAttacks` is exactly `{ attacksBb(bishop), attacksBb(rook) }` — two
-magic lookups, upstream's own non-dual path. Both forms are asserted bit-identical
+magic lookups, where upstream runs its scalar `both_attacks_bb`, which measured more
+instructions here (the `821e0960b` row). Both forms are asserted bit-identical
 by a dedicated cross-check test (every square, every single-bit occupancy, 10 000
 random ones) and by the bench signature and `perft`, which are unchanged on every
 ISA tier: `dual_magics` is built unconditionally (not just at `use_avx2`) so that test
 can call the AVX2 form directly on any tier, and `rank_attacks` needs no runtime init
 at all.
 
-This is a port of upstream's algorithm SWITCH, not an addition: upstream does not
-compile its magic tables at all above sse41. This tree keeps them compiled at every
-tier regardless (`initDerivedTables` below still bootstraps `line`/`between`/
-`rayPass` through the magic path), and at `use_avx2` the single-ray `attacks()` sites
-still read them at search time (above) — so both the footprint and the single-ray
-dispatch differ from upstream, while the both-rays dispatch is upstream's.
+Upstream compiles no magic tables on any tier: hyperbola quintessence is its only slider
+path. This tree keeps the magic tables at every tier (`initDerivedTables` below
+bootstraps `line`/`between`/`rayPass` through the magic path), and every single-ray
+`attacks()` site reads them at search time (above) — so both the footprint and the
+single-ray dispatch differ from upstream on every tier, and only the both-rays dispatch
+at `use_avx2` is upstream's algorithm.
 
 ### Derived geometry
 
@@ -373,7 +377,7 @@ type's unpinned pieces before its pinned ones.
 `splatPawnMoves`/`splatMoves` pack a destination bitboard into move words. At
 `use_avx512_movegen` (AVX512VBMI + AVX512VBMI2 — `movegen_splat_avx512.zig`) both do
 it in one vector pass, as upstream's `splat_pawn_moves`/`splat_moves` do
-(movegen.cpp:36-84): `compress` (the same `llvm.x86.avx512.mask.compress.v64i8` call
+(movegen.cpp:36-82): `compress` (the same `llvm.x86.avx512.mask.compress.v64i8` call
 `threats_write_avx512.zig` uses) turns the destination bitboard into a packed square
 list, widened to `i16`, packed into `Move` words with a saturating subtract (pawn
 pushes, `to - offset` for every destination) or a fixed `from` (piece moves), and
@@ -426,7 +430,7 @@ to move attacks, by piece type through rook, and all of it in `threats[0]` — U
 marked by an empty `threats[0]`, and `movegen.threatsBy` fills them on first read
 (upstream's lazy `threats_by`, 6a9ec5c33): an empty total is never a real one, since the
 side not to move always has a king. A node that never generates a king move, tests one
-for legality or scores a quiet never pays for them -- and the generators ask only once the
+for legality, scores a move list or reads a capture-history entry never pays for them -- and the generators ask only once the
 king has a target square to mask (upstream 6572ff80a), so a capture list whose king has
 nothing to take does not fill them either.
 
@@ -442,8 +446,9 @@ their readers fold it in (`shared_history`). Pawn entries on the promotion ranks
 zeroed — a pawn cannot stand there.
 
 `doMove` maintains `key` and the auxiliary keys incrementally; `state_setup.setState`
-recomputes all of them from the board after a FEN parse. The two must agree — the
-fuzz targets assert exactly that.
+recomputes all of them from the board after a FEN parse. The two must agree. The
+fuzz targets assert only that a make/unmake restores the key; no gate compares the
+incremental key against a `setState` recomputation.
 
 `repetition.zig`:
 
@@ -477,8 +482,8 @@ endgame code such as `KQvK`.
 ## The snapshot hook
 
 `uci_move.zig` asks the board to *fill me a snapshot* of the position it parses a move
-against. `position.zig` reaches `uci_move` through `search_driver`, so importing the
-facade back would cycle.
+against. The `position` module declares an edge to `search_driver`, which imports
+`uci_move`, so importing the facade back would cycle the module graph.
 
 `position_snapshot.zig` is a shared leaf both already import, so it declares the seam:
 
@@ -491,8 +496,6 @@ pub var fill_fn: *const fn (pos: *const Position, out: *PositionSnapshot) void =
 tree not registered by the composition root** — every other one is installed by
 `main.zig`; see
 [the composition root and the cycle-break hooks](architecture.md#the-composition-root-and-the-cycle-break-hooks).
-Until `400c23f97` a second hook sat beside it, so movegen could filter its lists through
-`legal()`; the generators emit legal moves now, and it went.
 
 The hook is non-optional and defaults to a named panic stub rather than `null`, so an
 unregistered hook fails fast naming itself instead of tripping an opaque null-unwrap.
@@ -516,7 +519,7 @@ just the board path (`initRuntime` → `setPosition` → `generateLegal` →
 | **SEE** | `seeGe` classifies a pawn taking an undefended queen as winning at increasing thresholds, and a queen taking a pawn-defended pawn as losing |
 | **Repetition** | a knights-out-and-back line returns to the start key and `hasRepeated` fires exactly when the cycle closes |
 | **50-move** | `isDraw` fires once `rule50` exceeds 99 in a non-mate position |
-| **Parser robustness** | a fixed-seed PRNG fuzz over a FEN-shaped alphabet: `setPosition` must reject or produce a self-consistent position, and any accepted position must survive movegen plus one make/unmake |
+| **Parser robustness** | a fixed-seed PRNG fuzz over a FEN-shaped alphabet: `setPosition` must reject the input or accept it without crashing, and any accepted position must survive movegen plus one make/unmake; nothing checks an accepted position for consistency |
 | **Compilation** | `refAllDecls` over `position`, `movegen`, and `worker_layout` |
 
 `fuzz_targets.zig` is a separate artifact wired to `zig build fuzz`, deliberately
