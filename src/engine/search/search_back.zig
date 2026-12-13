@@ -306,10 +306,10 @@ pub inline fn runBack(nd: anytype) i32 {
         if (nd.pv_node and (move_count == 1 or value > alpha)) {
             ssAdd(nd.ss, 1).pv = &pv;
             pvClear(&pv);
-            // Search a root move at least one ply deep once the root is two plies deep, so a
-            // reduction cannot hand it to qsearch's stand pat with no reply in its PV (upstream
-            // ef09b98c6); and extend the TT move likewise before qsearch.
-            if ((nd.root_node and nd.ctx.root_depth.* >= 2) or
+            // Search a root move at least one ply deep, so a reduction cannot hand it to
+            // qsearch's stand pat with no reply in its PV (upstream ef09b98c6, 4b89b17c5); and
+            // extend the TT move likewise before qsearch.
+            if (nd.root_node or
                 (move == nd.tt_move and ((qIsValid(nd.tt_value) and qIsDecisive(nd.tt_value) and nd.tt_depth > 0) or nd.tt_depth > 1)))
                 new_depth = @max(new_depth, 1);
             value = -searchImpl(nd.ctx, nd.pos_ptr, ssAdd(nd.ss, 1), -nd.beta, -alpha, new_depth, false, .pv);
