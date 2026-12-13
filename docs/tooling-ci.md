@@ -407,7 +407,7 @@ threading runtime, no UCI frontend, and no OS services attached.
 
 **`src_free.sh`** reads the symbol table with `nm`: a C++ translation unit leaves
 mangled `Stockfish::…` symbols and the libc++ runtime behind, while the Zig runtime
-exports only `zfish_*` and opaque pointers. It refuses to pass a stripped binary
+exports no symbol at all (no `export fn`; `nm -D` lists only the libc imports). It refuses to pass a stripped binary
 (zero C++ symbols for the wrong reason) and re-asserts the bench signature, so a
 src-free binary that lost behavior cannot pass. Linux-only — it needs `nm`.
 

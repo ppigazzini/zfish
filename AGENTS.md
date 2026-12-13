@@ -61,16 +61,14 @@ zig build bench            # fetches the NNUE net into resources/, runs from the
 
 The net is a runtime input, not embedded, so the binary needs a cwd that holds it: run it from
 `resources/`, or use `zig build bench`. Started anywhere else it **names the missing net and
-exits 1** — it does not crash, and this page said it did for as long as the diagnostic has
-existed:
+exits 1** — it does not crash:
 
 ```sh
 ./zig-out/bin/stockfish bench; echo $?   # from the repo root: 1, after an ERROR block
 ```
 
 `parity-net-missing` is the gate that holds it to that — a named diagnostic and a clean
-non-zero exit, *never* a signal — so a page claiming a SIGSEGV was describing the defect the
-gate was added to close ([docs/tooling-ci.md](docs/tooling-ci.md)).
+non-zero exit, *never* a signal ([docs/tooling-ci.md](docs/tooling-ci.md)).
 
 ## The anchor
 
@@ -189,7 +187,7 @@ Pointers, not explanations — each is documented where it belongs.
 | `tools/perft.golden` counts are **facts about chess**, not a golden: a mismatch is always a movegen bug, never an update candidate. | [docs/tooling-ci.md](docs/tooling-ci.md) |
 | Run `zig build test -Doptimize=safe` locally — CI runs it, and deep node-limited searches have tripped latent i32 overflows the default build can't see. | [docs/tooling-ci.md](docs/tooling-ci.md) |
 | A warm cache lies: `zig build test` can pass on stale state while CI's arch-pinned fresh compile catches a module-resolution break. Gate refactors with a fresh `-Darch=x86-64-sse41-popcnt` build. | [docs/tooling-ci.md](docs/tooling-ci.md) |
-| `zig fmt --check` is CI's first gate and blocks everything after it; deletions leave blank lines fmt rejects. Run it every commit. | [docs/tooling-ci.md](docs/tooling-ci.md) |
+| `zig fmt --check` is a CI job of its own, and a red one fails the workflow; deletions leave blank lines fmt rejects. Run it every commit. | [docs/tooling-ci.md](docs/tooling-ci.md) |
 | A type is free while a value is **carried** and can cost when many are **live at once** in one big function. Type an index space whose swap would not fault; do NOT type a quantity that is computed with — a score, a `Depth`, a Zobrist key and a ply pushed into the transformer are all refuted, and Zig has no operator overloading. Type the ACCESSOR instead. | [docs/type-design.md](docs/type-design.md) |
 | The cost rule is about what a function **holds**, not what it is **parameterised by** — a `comptime` parameter occupies no register, so collapsing two `comptime` booleans into one enum is free even on `searchImpl`; replacing a RUNTIME bool is a different change and does cost. | [docs/type-design.md](docs/type-design.md) |
 | Comments are **imperative mood**; never pin a number a gate computes, nor a **list** one owns — the parity aggregate is assembled from the `in_parity` flags, so name that owner rather than transcribing what it yields today. Nothing gates a list here: prose still rots. | [docs/writing.md](docs/writing.md) |
