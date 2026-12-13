@@ -81,8 +81,8 @@ went stale within days — several from the same session that wrote them.
 the lanes: a list that has drifted by one entry reads exactly like one that has not, and
 prose is where that drift is invisible. The parity aggregate has one owner — the `in_parity`
 flag on the gate tables in `build/checks.zig`, `build/gates.zig` and `build/structural.zig`,
-which `build.zig` reads to assemble the step and `build/lanes.zig` walks to hold every other
-step to it. Name that owner beside the claim instead of transcribing what it currently
+which `build.zig` reads to assemble the step; `build/lanes.zig` then walks the assembled
+graph, never the flags, to hold every other step to it. Name that owner beside the claim instead of transcribing what it currently
 yields. Where a list is genuinely useful in prose — the CI lane table, the gate battery —
 write it knowing nothing checks it, and expect it to rot.
 
