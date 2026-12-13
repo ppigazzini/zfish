@@ -77,6 +77,13 @@ pub const TBTable = struct {
 const hash_size = 1 << 12; // 4K, indexed by key's low bits (SF TBTables::Size)
 const hash_mask = hash_size - 1;
 
+/// Return a key's home bucket from bits 1-12 (upstream 702af649a's home_bucket). Bit 0 of
+/// every Zobrist key is left to the side to move, so a bucket taken from bits 0-11 lets only
+/// the even buckets start a run, and every probe chain runs twice as long.
+inline fn homeBucket(key: u64) usize {
+    return @as(usize, @intCast(key >> 1)) & hash_mask;
+}
+
 var arena_state: ?std.heap.ArenaAllocator = null;
 var tables: std.ArrayList(*TBTable) = .empty;
 var hash_keys: [hash_size]u64 = @splat(0);
@@ -116,14 +123,14 @@ pub fn reset(path: []const u8) void {
 }
 
 fn hashInsert(key: u64, t: *TBTable) void {
-    var i: usize = @as(usize, @intCast(key)) & hash_mask;
+    var i: usize = homeBucket(key);
     while (hash_tabs[i] != null) : (i = (i + 1) & hash_mask) {}
     hash_keys[i] = key;
     hash_tabs[i] = t;
 }
 
 pub fn hashGet(key: u64) ?*TBTable {
-    var i: usize = @as(usize, @intCast(key)) & hash_mask;
+    var i: usize = homeBucket(key);
     while (hash_tabs[i]) |t| : (i = (i + 1) & hash_mask) {
         if (hash_keys[i] == key) return t;
     }
