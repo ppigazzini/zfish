@@ -27,7 +27,6 @@ const affineDpbusd = nnue_affine.affineDpbusd;
 
 const Position = position_types.Position;
 
-const output_scale: i32 = 16;
 const layer_stacks = @import("nnue_dimensions").layer_stacks;
 const cache_line_size: usize = 64;
 const transformed_feature_bytes: usize = 1024;
@@ -123,19 +122,20 @@ fn propagateBucket(bucket: usize, transformed: [*]const u8, nnz: *const nnue_acc
     affineDpbusd(1, false, &fc2_out, fc2_b, fc2_w, concat[0..128], nnz);
 
     // Compute SFNNv15: fwdOut = fc_2_out[0] + (fc_0_out[FC_0_OUTPUTS-2] - fc_0_out[FC_0_OUTPUTS-1]),
-    // then scale by 600*OutputScale / (HiddenOneVal*(1<<WeightScaleBits)*2) = 9600/16384 via i64.
+    // then scale by 600 / (HiddenOneVal*(1<<WeightScaleBits)*2) = 600/16384 via i64. Upstream
+    // c21ee1e9f dropped OutputScale: (x * 9600 / 16384) / 16 truncates to x * 600 / 16384.
     const fwd_sum: i64 = @as(i64, fc2_out[0]) + (@as(i64, fc0_out[30]) - @as(i64, fc0_out[31]));
-    return @intCast(@divTrunc(fwd_sum * (600 * 16), 128 * 64 * 2));
+    return @intCast(@divTrunc(fwd_sum * 600, 128 * 64 * 2));
 }
 
-/// Return the net's value for the side to move: the bucket's forward pass scaled by
-/// output_scale. SFNNv17 dropped the psqt half, so this is the positional output alone.
+/// Return the net's value for the side to move: the bucket's forward pass. SFNNv17 dropped
+/// the psqt half, so this is the positional output alone.
 pub fn evaluate(
     pos: *const Position,
     accumulator_stack: *nnue_accumulator_port.AccumulatorStack,
     cache: *nnue_accumulator_port.RefreshCache,
 ) i32 {
-    return @divTrunc(evaluateBucketRaw(pos, accumulator_stack, cache, layerStack(pos)), output_scale);
+    return evaluateBucketRaw(pos, accumulator_stack, cache, layerStack(pos));
 }
 
 /// Score every STORED layer stack over ONE transform -- upstream's trace_evaluate. The transformer
@@ -157,14 +157,14 @@ pub fn traceEvaluate(
     networkTransform(pos, accumulator_stack, cache, @ptrCast(&transformed), &nnz);
 
     for (0..output.layer_stacks) |bucket| {
-        output.positional[bucket] = @divTrunc(propagateBucket(bucket, @ptrCast(&transformed), &nnz), output_scale);
+        output.positional[bucket] = propagateBucket(bucket, @ptrCast(&transformed), &nnz);
     }
 
     return output;
 }
 
-/// Run the transform and then one bucket's forward pass, unscaled -- the body of upstream's
-/// Network::evaluate before its division by OutputScale.
+/// Run the transform and then one bucket's forward pass -- the body of upstream's
+/// Network::evaluate.
 fn evaluateBucketRaw(
     pos: *const Position,
     accumulator_stack: *nnue_accumulator_port.AccumulatorStack,

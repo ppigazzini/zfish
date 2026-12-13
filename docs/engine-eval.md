@@ -231,8 +231,8 @@ permute, so the values — and every tier's eval — are unchanged. The 128-bit
 SSSE3-class tier (`sse_pair_activations` — SSSE3 without AVX2) runs the same fused
 shape as `sqrClipPair128`; its packs concatenate in order, so the bytes land in
 natural order and the weight parse stays the identity. The forward output is
-`fc_2[0] + (fc_0[30] - fc_0[31])` scaled by `600*16 / (128*64*2)`, and `evaluate`
-divides it by `output_scale = 16` before returning.
+`fc_2[0] + (fc_0[30] - fc_0[31])` scaled by `600 / (128*64*2)`, which `evaluate`
+returns as it is.
 
 ## The accumulator
 
@@ -572,8 +572,7 @@ magnitude; instructions and branch misses pass it).
 Activations are `sqrClippedReLU` (`min(127, (clamp(x, -32768, 32767)^2) >> shift)` — the clamp before the square is what keeps the product in range) and `clippedReLU`
 (`clamp(x >> shift, 0, 127)`), written into a 128-byte `concat` that `fc_1` and
 `fc_2` read. `evaluateBucketRaw` runs the transform and then `propagateBucket`, and
-`evaluate` divides that by `output_scale` — one value, as upstream's `Network::evaluate`
-returns. The `eval` trace (`traceEvaluate`) transforms ONCE and runs every STORED
+`evaluate` returns that — one value, as upstream's `Network::evaluate` does. The `eval` trace (`traceEvaluate`) transforms ONCE and runs every STORED
 stack's forward pass over the same bytes, which is sound only because the transformer's
 output no longer depends on the bucket; it prints one row per stored stack and marks the
 one the key maps to, as upstream's does since SFNNv20. The verify banner likewise sizes the
