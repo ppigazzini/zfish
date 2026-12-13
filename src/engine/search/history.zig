@@ -138,7 +138,7 @@ pub fn setContHistBasePlane(worker_ptr: *WorkerLayout, ss_ptr: *SearchStack) voi
     setContHist(worker_ptr, ss_ptr, .no, .no, no_piece, sq_a1);
 }
 
-/// Decay the main history per iterative_deepening() iteration: v * 729 / 1024
+/// Decay the main history per iterative_deepening() iteration: v * 720 / 1024
 /// toward zero over the whole table.
 ///
 /// Widen the decay by hand. This is a per-element integer loop over 131072 entries and the
@@ -153,7 +153,7 @@ pub fn ageMainHistory(worker_ptr: *WorkerLayout) void {
     const V = age_lanes;
     const Vi16 = @Vector(V, i16);
     const Vi32 = @Vector(V, i32);
-    const mul: Vi32 = @splat(729); // upstream 3c858c19e: drop the +5
+    const mul: Vi32 = @splat(720); // upstream 3c858c19e: drop the +5
     const div: Vi32 = @splat(1024);
 
     const dst: []i16 = &w.main_history;
@@ -166,15 +166,15 @@ pub fn ageMainHistory(worker_ptr: *WorkerLayout) void {
     }
     while (i < dst.len) : (i += 1) {
         const v: i32 = dst[i];
-        dst[i] = @intCast(@divTrunc(v * 729, 1024));
+        dst[i] = @intCast(@divTrunc(v * 720, 1024));
     }
 }
 
-/// Reset lowPlyHistory per iterative_deepening() search: lowPlyHistory.fill(102)
+/// Reset lowPlyHistory per iterative_deepening() search: lowPlyHistory.fill(105)
 /// over the whole [5][65536] table.
 pub fn fillLowPlyHistory(worker_ptr: *WorkerLayout) void {
     const w: *WorkerHistories = workerHistories(worker_ptr);
-    fillI16Slice(&w.low_ply_history, 102);
+    fillI16Slice(&w.low_ply_history, 105);
 }
 
 /// Clear the Worker: reset the per-Worker histories (the shared correction/pawn/continuation
@@ -187,8 +187,8 @@ pub fn fillLowPlyHistory(worker_ptr: *WorkerLayout) void {
 pub fn clearWorkerHistories(wl: *WorkerLayout) void {
     const w: *WorkerHistories = workerHistories(wl);
     fillI16Slice(&w.main_history, -5);
-    fillI16Slice(&w.capture_history, -742);
-    w.tt_move_history = 0;
+    fillI16Slice(&w.capture_history, -731);
+    w.tt_move_history = -40;
     fillI16Slice(&w.continuation_correction_history, 5);
 }
 
@@ -286,14 +286,14 @@ pub fn updateAllStats(
     }
 
     if (!captureStage(pos, best_move)) {
-        updateQuietHistoriesWorker(worker_ptr, pos_ptr, ss_ptr, best_move, @divTrunc(bonus * 899, 1024));
+        updateQuietHistoriesWorker(worker_ptr, pos_ptr, ss_ptr, best_move, @divTrunc(bonus * 903, 1024));
         // Shift, do not divide: `malus` is `@min(968 * depth - 235, 2244)` and the move loop
         // runs at depth >= 1, so it is at least 733; `actual_malus` only ever multiplies it by
         // positive factors and shifts right, so neither dividend reaches @divTrunc's
         // round-toward-zero fixup. This one is per QUIET MOVE, inside the loop.
-        var actual_malus: i32 = (malus * 1159) >> 10;
+        var actual_malus: i32 = (malus * 1168) >> 10;
         for (0..n_quiets) |i| {
-            actual_malus = (actual_malus * 921) >> 10;
+            actual_malus = (actual_malus * 922) >> 10;
             updateQuietHistoriesWorker(worker_ptr, pos_ptr, ss_ptr, quiets[i], -actual_malus);
         }
     } else {
@@ -301,7 +301,7 @@ pub fn updateAllStats(
         const to = moveTo(best_move);
         const captured_pt = pieceTypeOn(pos, to);
         const ce = &capture_base[@as(usize, moved_pc) * 512 + @as(usize, to) * 8 + captured_pt];
-        statsUpdate(ce, @divTrunc(bonus * 1427, 1024), capture_history_limit);
+        statsUpdate(ce, @divTrunc(bonus * 1423, 1024), capture_history_limit);
     }
 
     if (prev_sq != @as(i32, sq_none) and
@@ -311,7 +311,7 @@ pub fn updateAllStats(
         const psq: u8 = @intCast(prev_sq);
         // Negate AFTER the shift: C truncates toward zero, so `-x / 1024` is `-(x >> 10)`
         // for the non-negative x above, not `(-x) >> 10`, which floors.
-        updateContinuationHistories(ss_prev, pos.board[psq], psq, -((malus * 713) >> 10));
+        updateContinuationHistories(ss_prev, pos.board[psq], psq, -((malus * 704) >> 10));
     }
 
     for (0..n_captures) |j| {
@@ -320,7 +320,7 @@ pub fn updateAllStats(
         const to = moveTo(move);
         const captured_pt = pieceTypeOn(pos, to);
         const ce = &capture_base[@as(usize, moved_pc) * 512 + @as(usize, to) * 8 + captured_pt];
-        statsUpdate(ce, -((malus * 1489) >> 10), capture_history_limit);
+        statsUpdate(ce, -((malus * 1380) >> 10), capture_history_limit);
     }
 }
 
@@ -353,9 +353,9 @@ pub fn updateCorrectionHistory(
     const npb_entry = blackNonPawnCorrEntry(shared, pos, us);
 
     statsUpdate(pawn_entry, bonus, correction_history_limit);
-    statsUpdate(minor_entry, @divTrunc(bonus * 150, 128), correction_history_limit);
-    statsUpdate(npw_entry, @divTrunc(bonus * 186, 128), correction_history_limit);
-    statsUpdate(npb_entry, @divTrunc(bonus * 186, 128), correction_history_limit);
+    statsUpdate(minor_entry, @divTrunc(bonus * 144, 128), correction_history_limit);
+    statsUpdate(npw_entry, @divTrunc(bonus * 179, 128), correction_history_limit);
+    statsUpdate(npb_entry, @divTrunc(bonus * 179, 128), correction_history_limit);
 
     const ss = ss_ptr;
     const ss_prev: *SearchStack = @ptrFromInt(@intFromPtr(ss) - @sizeOf(SearchStack));
@@ -370,9 +370,9 @@ pub fn updateCorrectionHistory(
         const cc2 = ss2.continuation_correction_history.?;
         const cc4 = ss4.continuation_correction_history.?;
         const cc6 = ss6.continuation_correction_history.?;
-        statsUpdate(&cc2[idx], @divTrunc(bonus * 130, 128), correction_history_limit);
+        statsUpdate(&cc2[idx], @divTrunc(bonus * 124, 128), correction_history_limit);
         statsUpdate(&cc4[idx], @divTrunc(bonus * 70, 128), correction_history_limit);
-        statsUpdate(&cc6[idx], @divTrunc(bonus * 35, 128), correction_history_limit);
+        statsUpdate(&cc6[idx], @divTrunc(bonus * 32, 128), correction_history_limit);
     }
 }
 

@@ -265,9 +265,9 @@ pub fn searchImpl(ctx: *const QCtx, pos_ptr: *Position, ss_ptr: *SearchStack, al
         {
             if (tt_move != 0 and tt_value >= beta) {
                 if (!tt_capture)
-                    updateQuietHistoriesWorker(ctx.worker, pos_ptr, ss_ptr, tt_move, 131 * depth); // upstream e52ea9ac
+                    updateQuietHistoriesWorker(ctx.worker, pos_ptr, ss_ptr, tt_move, 142 * depth); // upstream e52ea9ac
                 if (prev_sq != @as(i32, sq_none) and ss1.move_count < 5 and !prior_capture)
-                    updateContinuationHistories(ss1, pos.board[@intCast(prev_sq)], @intCast(prev_sq), -2210);
+                    updateContinuationHistories(ss1, pos.board[@intCast(prev_sq)], @intCast(prev_sq), -2240);
             }
             if (pos.st.rule50 < 96) {
                 if (depth >= 7 and tt_move != 0 and legal(pos_ptr, tt_move) and !qIsDecisive(tt_value)) {
@@ -311,11 +311,11 @@ pub fn searchImpl(ctx: *const QCtx, pos_ptr: *Position, ss_ptr: *SearchStack, al
         // Order quiets by static-eval difference.
         if (moveIsOk(ss1.current_move) and !ss1.in_check and !prior_capture) {
             const eval_diff = search.evalDiff(ss1.static_eval, ss.static_eval);
-            statsUpdate(&w.main_history[@as(usize, us ^ 1) * hist_uint16 + ss1.current_move], eval_diff * 11, main_history_limit);
+            statsUpdate(&w.main_history[@as(usize, us ^ 1) * hist_uint16 + ss1.current_move], eval_diff * 10, main_history_limit);
             if (!tt_hit and (pos.board[@intCast(prev_sq)] & 7) != pawn_pt and moveTypeOf(ss1.current_move) != q_mt_promotion) {
                 const psq: u8 = @intCast(prev_sq);
                 const row = pawnEntryRow(sharedOf(w), pos);
-                statsUpdate(&row[@as(usize, pos.board[psq]) * 64 + psq], eval_diff * 13, pawn_history_limit);
+                statsUpdate(&row[@as(usize, pos.board[psq]) * 64 + psq], eval_diff * 14, pawn_history_limit);
             }
         }
 

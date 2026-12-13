@@ -53,7 +53,7 @@ inline fn dynRange(size: usize, share: WorkerShare) struct { start: usize, end: 
 }
 
 /// Clear a SharedHistories: fill correctionHistory entries (each [2]CorrectionBundle, 10 int16)
-/// to -5 and pawnHistory pages (each a [16][64] int16 page) to -1338, over
+/// to -5 and pawnHistory pages (each a [16][64] int16 page) to -1292, over
 /// this thread's numa partition.
 /// Lane count for every int16 history broadcast fill: 32 lanes == 512 bits, which LLVM lowers to
 /// one store per iteration on AVX-512 and to a short unrolled run of narrower stores below that.
@@ -90,13 +90,13 @@ pub fn clearSharedHistory(shared: *SharedHistories, share: WorkerShare) void {
     }
     {
         const r = dynRange(shared.pawn_size, share);
-        fillI16(shared.pawn_data, r.start * hist_pieceto, r.end * hist_pieceto, -1338);
+        fillI16(shared.pawn_data, r.start * hist_pieceto, r.end * hist_pieceto, -1292);
     }
     {
         // continuationHistory is the shared table's fixed-size member (not thread-scaled);
-        // stripe its flat int16 range across this node's workers -- upstream fills it to -586.
+        // stripe its flat int16 range across this node's workers -- upstream fills it to -553.
         const r = dynRange(worker_histories.continuation_history_len, share);
-        fillI16(shared.cont_data, r.start, r.end, -586);
+        fillI16(shared.cont_data, r.start, r.end, -553);
     }
 }
 

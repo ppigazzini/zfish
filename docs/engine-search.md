@@ -399,7 +399,7 @@ between the two bundles of row `key >> 1` — the `[row][colour]` pair this tabl
 `clearSharedHistory` clears only this thread's partition of the arrays.
 
 Every one of these tables but the scalar `tt_move_history` resets to a **non-zero** `i16`
-default — `-5`, `102`, `-742`, `5`, `-1338`, `-586` — so none of the clears is a byte-pattern `@memset` and a scalar
+default — `-5`, `105`, `-731`, `5`, `-1292`, `-553` — so none of the clears is a byte-pattern `@memset` and a scalar
 store loop would stay scalar (see [the hand-vectorization rule](idiomatic-zig.md#vectorize-integer-hot-loops-by-hand--the-toolchain-will-not)).
 `shared_history.fillI16` broadcast-stores them instead, and both the shared clear and the
 per-worker clears in `history.zig` go through it, so there is one width to tune. The

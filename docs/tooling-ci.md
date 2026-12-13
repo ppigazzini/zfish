@@ -546,7 +546,7 @@ require it to go green again. One representative mutant rather than a mutant set
 competent-programmer hypothesis is what makes a single mutation worth gating on.
 
 ```
-  ok    signature    razor margin 342->343                        red (1)
+  ok    signature    razor margin 339->340                        red (1)
   ok    perft        movegen omits knight under-promotion         red (1)
   ok    misc         d renders checkers one file off              red (1)
   ok    docs-lint    a doc names a path that is not in the tree   red (1)

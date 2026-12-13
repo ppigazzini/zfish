@@ -152,7 +152,7 @@ pub fn futilityDepth(seek_mate: bool) i32 {
     return if (seek_mate) 6 else 19;
 }
 
-/// Prune child-node futility (Step 9): futilityMult = min(45 + depth*4, 85).
+/// Prune child-node futility (Step 9): futilityMult = min(45 + depth*4, 87).
 pub fn futilityMargin(
     depth: i32,
     tt_hit: bool,
@@ -160,32 +160,32 @@ pub fn futilityMargin(
     opponent_worsening: bool,
     correction_value: i32,
 ) i32 {
-    var futility_mult: i32 = @min(45 + depth * 4, 85);
+    var futility_mult: i32 = @min(45 + depth * 4, 87);
     futility_mult -= 20 * @as(i32, @intFromBool(!tt_hit));
     const imp: i32 = @intFromBool(improving);
     const opp: i32 = @intFromBool(opponent_worsening);
     const abs_corr = absInt(correction_value);
     return futility_mult * depth -
-        @divTrunc((2789 * imp + 335 * opp) * futility_mult, 1024) +
-        @divTrunc(abs_corr, 198435);
+        @divTrunc((2790 * imp + 316 * opp) * futility_mult, 1024) +
+        @divTrunc(abs_corr, 187260);
 }
 
 pub fn futilityReturn(beta: i32, eval: i32) i32 {
-    return @divTrunc(661 * beta + 363 * eval, 1024);
+    return @divTrunc(702 * beta + 322 * eval, 1024);
 }
 
 /// Prune quiet moves in the move loop: continuation-history prune threshold,
 /// parent-node futility value, and the negative-SEE margin.
 pub fn historyPruneThreshold(depth: i32) i32 {
-    return -4136 * depth;
+    return -4346 * depth;
 }
 
 pub fn quietFutilityValue(static_eval: i32, lmr_depth: i32, eval_gt_alpha: bool) i32 {
-    return static_eval + 119 * lmr_depth + 90 * @as(i32, @intFromBool(eval_gt_alpha)) + 164;
+    return static_eval + 112 * lmr_depth + 86 * @as(i32, @intFromBool(eval_gt_alpha)) + 152;
 }
 
 pub fn quietSeeMargin(lmr_depth: i32) i32 {
-    return 23 * lmr_depth * lmr_depth;
+    return 25 * lmr_depth * lmr_depth;
 }
 
 /// Scale the move-loop history into lmr_depth. (*Scaler): generally, lower divisors
@@ -193,24 +193,24 @@ pub fn quietSeeMargin(lmr_depth: i32) i32 {
 /// (upstream ce330df8).
 pub fn lmrDivisor(depth: i32) i32 {
     const d = @min(depth, 16);
-    return 3000 + 7 * (d - 8) * (d - 8);
+    return 2989 + 6 * (d - 9) * (d - 8);
 }
 
 /// Adjust the LMR reduction (r) before the reduced search. `value_gt_alpha` must be false
 /// when the TT holds no value: VALUE_NONE is above any alpha (upstream 5bdfd3e1f).
 pub fn lmrTtpvReduction(pv_node: bool, value_gt_alpha: bool, depth_ge: bool, cut_node: bool) i32 {
-    return 3023 + @as(i32, @intFromBool(pv_node)) * 1004 +
-        @as(i32, @intFromBool(value_gt_alpha)) * 885 +
-        @as(i32, @intFromBool(depth_ge)) * (816 + @as(i32, @intFromBool(cut_node)) * 940);
+    return 3188 + @as(i32, @intFromBool(pv_node)) * 986 +
+        @as(i32, @intFromBool(value_gt_alpha)) * 889 +
+        @as(i32, @intFromBool(depth_ge)) * (834 + @as(i32, @intFromBool(cut_node)) * 933);
 }
 
 pub fn lmrCorrReduction(correction_value: i32) i32 {
     const a = absInt(correction_value);
-    return @divTrunc(a, 26310);
+    return @divTrunc(a, 25622);
 }
 
 pub fn lmrStatScoreReduction(stat_score: i32) i32 {
-    return @divTrunc(stat_score * 439, 4096);
+    return @divTrunc(stat_score * 429, 4096);
 }
 
 /// Scale the reduction by how far alpha sits from the node's eval -- upstream 5f7348f0.
@@ -222,41 +222,41 @@ pub fn lmrLooseAlphaReduction(alpha: i32, eval: i32) i32 {
 }
 
 pub fn lmrAllNodeScale(r: i32, depth: i32) i32 {
-    return @divTrunc(r * 276, 256 * depth + 268);
+    return @divTrunc(r * 268, 256 * depth + 286);
 }
 
-/// Compute the singular extension margins. corrValAdj = abs(correctionValue)/198368 is
+/// Compute the singular extension margins. corrValAdj = abs(correctionValue)/201447 is
 /// shared by both margins.
 fn corrValAdj(correction_value: i32) i32 {
     const a = absInt(correction_value);
-    return @divTrunc(a, 198368);
+    return @divTrunc(a, 201447);
 }
 
 pub fn singularBeta(tt_value: i32, ttpv_and_not_pv: bool, depth: i32) i32 {
-    return tt_value - @divTrunc((59 + 66 * @as(i32, @intFromBool(ttpv_and_not_pv))) * depth, 63);
+    return tt_value - @divTrunc(947 * depth + 970 * @as(i32, @intFromBool(ttpv_and_not_pv)) * depth, 1024);
 }
 
 pub fn singularDoubleMargin(pv_node: bool, not_tt_capture: bool, correction_value: i32, tt_move_history: i32, ply_gt_root: bool) i32 {
-    return -2 + 204 * @as(i32, @intFromBool(pv_node)) - 152 * @as(i32, @intFromBool(not_tt_capture)) -
-        corrValAdj(correction_value) - @divTrunc(1175 * tt_move_history, 114178) -
-        @as(i32, @intFromBool(ply_gt_root)) * 38;
+    return -2 + 191 * @as(i32, @intFromBool(pv_node)) - 161 * @as(i32, @intFromBool(not_tt_capture)) -
+        corrValAdj(correction_value) - @divTrunc(383 * tt_move_history, 32768) -
+        @as(i32, @intFromBool(ply_gt_root)) * 37;
 }
 
 pub fn singularTripleMargin(pv_node: bool, not_tt_capture: bool, ttpv: bool, correction_value: i32, ply_gt_root: bool) i32 {
-    return 70 + 279 * @as(i32, @intFromBool(pv_node)) - 188 * @as(i32, @intFromBool(not_tt_capture)) +
-        81 * @as(i32, @intFromBool(ttpv)) - corrValAdj(correction_value) -
-        @as(i32, @intFromBool(ply_gt_root)) * 43;
+    return 70 + 267 * @as(i32, @intFromBool(pv_node)) - 198 * @as(i32, @intFromBool(not_tt_capture)) +
+        79 * @as(i32, @intFromBool(ttpv)) - corrValAdj(correction_value) -
+        @as(i32, @intFromBool(ply_gt_root)) * 42;
 }
 
 /// Prune captures in the move loop: futility value (piece_value is the
 /// piece-value lookup, passed in) and the SEE pruning margin.
 pub fn captureFutilityValue(static_eval: i32, lmr_depth: i32, piece_value: i32, capt_hist: i32) i32 {
-    return static_eval + 234 + 247 * lmr_depth + piece_value + @divTrunc(134 * capt_hist, 1024);
+    return static_eval + 234 + 238 * lmr_depth + piece_value + @divTrunc(117 * capt_hist, 1024);
 }
 
 pub fn captureSeeMargin(depth: i32, capt_hist: i32) i32 {
     // upstream e4a635486: drop the max(..,0) clamp.
-    return 177 * depth + @divTrunc(capt_hist * 34, 1024);
+    return 173 * depth + @divTrunc(capt_hist * 33, 1024);
 }
 
 /// Prune by late move count: skip quiets once moveCount reaches this limit.
@@ -266,17 +266,17 @@ pub fn moveCountLimit(depth: i32, improving: bool) i32 {
 
 /// Compute the Step 12 ProbCut beta thresholds (shallow probcut and the deep TT cutoff).
 pub fn probCutBeta(beta: i32, improving: bool) i32 {
-    return beta + 241 - 64 * @as(i32, @intFromBool(improving));
+    return beta + 242 - 66 * @as(i32, @intFromBool(improving));
 }
 
 pub fn probCutBetaDeep(beta: i32) i32 {
-    return beta + 428;
+    return beta + 404;
 }
 
 /// Prune with the null move (Step 10): static-eval cutoff threshold, dynamic reduction R,
 /// and the verification-search nmpMinPly.
 pub fn nullMoveThreshold(beta: i32, depth: i32, improving: bool) i32 {
-    return beta - 13 * depth - 47 * @as(i32, @intFromBool(improving)) + 365;
+    return beta - 13 * depth - 46 * @as(i32, @intFromBool(improving)) + 390;
 }
 
 /// Credit the static eval with every null-move fail-high this ply has already scored
@@ -289,12 +289,12 @@ pub fn nullMoveEvalBonus(static_eval: i32, prior_nmp_fail_high: i32) i32 {
 /// Deepen the null-move reduction when the static eval already towers over beta:
 /// the more the position is winning, the less the null search needs to prove -- but never
 /// by more than half the ply (upstream 3e8fde754), so a shallow node cannot hand the null
-/// search away. C++ `(ss->staticEval - beta) / 256` truncates toward zero, so use
+/// search away. C++ `(ss->staticEval - beta) / 261` truncates toward zero, so use
 /// @divTrunc; the clamp to 0 makes the two rounding directions agree anyway. An
 /// odd-numbered worker reduces one ply less (upstream 61c687178), so Lazy SMP's helpers
 /// diverge further.
 pub fn nullMoveReduction(depth: i32, static_eval: i32, beta: i32, ply: i32, thread_idx: usize) i32 {
-    return 7 + @divTrunc(depth, 3) + std.math.clamp(@divTrunc(static_eval - beta, 256), 0, @divTrunc(ply, 2)) -
+    return 7 + @divTrunc(depth, 3) + std.math.clamp(@divTrunc(static_eval - beta, 261), 0, @divTrunc(ply, 2)) -
         @as(i32, @intCast(thread_idx & 1));
 }
 
@@ -302,7 +302,7 @@ pub fn nullMoveReduction(depth: i32, static_eval: i32, beta: i32, ply: i32, thre
 /// than `!is_loss(beta)` so that the static-eval-scaled reduction above cannot
 /// cost a mate find.
 pub fn nullMoveBetaOk(beta: i32) bool {
-    return beta >= -2000;
+    return beta >= -2028;
 }
 
 pub fn nmpMinPly(ply: i32, depth: i32, r: i32) i32 {
@@ -311,44 +311,44 @@ pub fn nmpMinPly(ply: i32, depth: i32, r: i32) i32 {
 
 /// Compute the Step 8 razoring threshold subtracted from alpha (search()).
 pub fn razorMargin(depth: i32) i32 {
-    return 342 * depth;
+    return 339 * depth;
 }
 
 /// Blend the qsearch beta-trend: when a non-decisive bestValue clears beta it is
-/// pulled partway toward beta. Step 4 stand-pat uses 441/583; the pre-TT-store
-/// fail-high path uses 462/562. Both divide by 1024 with toward-zero truncation.
+/// pulled partway toward beta. Step 4 stand-pat uses 478/546; the pre-TT-store
+/// fail-high path uses 482/542. Both divide by 1024 with toward-zero truncation.
 pub fn qsearchStandPatBlend(best_value: i32, beta: i32) i32 {
-    return @divTrunc(441 * best_value + 583 * beta, 1024);
+    return @divTrunc(478 * best_value + 546 * beta, 1024);
 }
 
 pub fn qsearchFailHighBlend(best_value: i32, beta: i32) i32 {
-    return @divTrunc(462 * best_value + 562 * beta, 1024);
+    return @divTrunc(482 * best_value + 542 * beta, 1024);
 }
 
 /// Order quiets by static-eval difference (search(), after the moves_loop check
 /// guard): clamp the negated sum of the previous and current static evals into
-/// [-189, 194] and bias by 60. The caller scales it (*10, *13) into history.
+/// [-191, 177] and bias by 60. The caller scales it (*10, *14) into history.
 pub fn evalDiff(prev_static_eval: i32, static_eval: i32) i32 {
-    return @max(@as(i32, -189), @min(@as(i32, 194), -(prev_static_eval + static_eval))) + 60;
+    return @max(@as(i32, -191), @min(@as(i32, 177), -(prev_static_eval + static_eval))) + 60;
 }
 
 /// Compute the qsearch futility base = static eval plus a fixed margin. The move loop later
 /// adds the captured piece value to this base.
 pub fn qsearchFutilityBase(static_eval: i32) i32 {
-    return static_eval + 306;
+    return static_eval + 316;
 }
 
 /// Size the aspiration window in iterative_deepening(). The starting half-width
 /// mixes a base, a per-thread stagger, and the root move's mean-squared score;
-/// on each fail high/low it grows by 47/128.
+/// on each fail high/low it grows by 49/128.
 pub fn aspirationInitialDelta(thread_idx: usize, mean_squared_score: i32) i32 {
     const tmod: i32 = @intCast(thread_idx % 8);
     const abs_mss = absInt(mean_squared_score);
-    return 5 + tmod + @divTrunc(abs_mss, 10193);
+    return 5 + tmod + @divTrunc(abs_mss, 11172);
 }
 
 pub fn aspirationDeltaGrow(delta: i32) i32 {
-    return delta + @divTrunc(47 * delta, 128);
+    return delta + @divTrunc(49 * delta, 128);
 }
 
 /// Index the LMR reductions table by depth or move number: reductions[i] = int(2872/128.0 * ln i),
@@ -384,13 +384,13 @@ fn reductionEntry(i: usize) u16 {
 /// built from it are non-negative -- but stored as i32 that is a fact the backend cannot use,
 /// and `/ 512` then carries the round-toward-zero correction on every move the search
 /// reduces: the dividend materialised twice, biased, sign-tested and selected by a cmov,
-/// where an unsigned shift stands alone. The widths are the bound: 124 * 124 * 197 is
-/// 3,029,072, well inside u32.
+/// where an unsigned shift stands alone. The widths are the bound: 124 * 124 * 193 is
+/// 2,967,568, well inside u32.
 pub inline fn reduction(i: bool, d: i32, mn: i32) i32 {
     const reduction_scale: u32 =
         @as(u32, reductions[@intCast(d)]) * @as(u32, reductions[@intCast(mn)]);
-    const improving_term: u32 = @as(u32, @intFromBool(!i)) * reduction_scale * 197 / 512;
-    return @as(i32, @intCast(reduction_scale + improving_term)) + 948;
+    const improving_term: u32 = @as(u32, @intFromBool(!i)) * reduction_scale * 193 / 512;
+    return @as(i32, @intCast(reduction_scale + improving_term)) + 961;
 }
 
 // --- tests --------------------------------------------------------------
@@ -410,11 +410,11 @@ test "toCorrectedStaticEval: correction is a >>17 add, then clamp" {
 // pure integer functions carrying upstream's tuned constants, and until now the only thing
 // holding either was the bench node count -- which moves when they move, but cannot say
 // WHICH term moved, and cannot tell a transcription slip from an intended retune at all.
-test "nullMoveReduction: the excess is measured from beta and steps every 256" {
-    // R = 7 + depth/3 + max((static_eval - beta) / 256, 0); depth 9 -> 7 + 3 = 10.
+test "nullMoveReduction: the excess is measured from beta and steps every 261" {
+    // R = 7 + depth/3 + max((static_eval - beta) / 261, 0); depth 9 -> 7 + 3 = 10.
     try std.testing.expectEqual(@as(i32, 10), nullMoveReduction(9, 0, 0, 20, 0));
-    try std.testing.expectEqual(@as(i32, 10), nullMoveReduction(9, 255, 0, 20, 0)); // under the step
-    try std.testing.expectEqual(@as(i32, 11), nullMoveReduction(9, 256, 0, 20, 0)); // exactly one step
+    try std.testing.expectEqual(@as(i32, 10), nullMoveReduction(9, 260, 0, 20, 0)); // under the step
+    try std.testing.expectEqual(@as(i32, 11), nullMoveReduction(9, 261, 0, 20, 0)); // exactly one step
 
     // The excess is relative to beta, not to zero: 700 - 100 = 600 -> +2.
     try std.testing.expectEqual(@as(i32, 12), nullMoveReduction(9, 700, 100, 20, 0));
@@ -486,6 +486,6 @@ test "reductions: no entry leaves u16, over the whole indexable range" {
     try std.testing.expectEqual(@as(u16, 124), reductions[255]);
     // ... and that reduction's product stays inside u32, which is what lets the
     // improving term be an unsigned shift rather than a rounded signed divide.
-    const widest: u32 = @as(u32, reductions[255]) * @as(u32, reductions[255]) * 197;
+    const widest: u32 = @as(u32, reductions[255]) * @as(u32, reductions[255]) * 193;
     try std.testing.expect(widest < std.math.maxInt(u32));
 }

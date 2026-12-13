@@ -67,7 +67,7 @@ Note a corollary: making a shared table `@atomic` for search-time races also mak
 view of the same memory when it runs in an exclusive phase.
 
 A **decay** is the same shape with a correctness step attached. `ageMainHistory`'s
-`v * 729 / 1024` stays scalar for the reason above; widening it means sign-extending a
+`v * 720 / 1024` stays scalar for the reason above; widening it means sign-extending a
 block of `i16` to `i32`, scaling, and truncate-dividing in registers. What makes that
 rewrite legal is the rounding: `@divTrunc` by a power of two rounds toward zero exactly as
 the scalar form does — not toward negative infinity — and LLVM lowers a constant divisor

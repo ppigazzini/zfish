@@ -176,8 +176,8 @@ pub inline fn runBack(nd: anytype) i32 {
 
         var new_depth = depth - 1;
         var r = search.reduction(nd.improving, depth, move_count);
-        if (nd.pv_node) r -= 512;
-        if (nd.ss.tt_pv) r += 929;
+        if (nd.pv_node) r -= 532;
+        if (nd.ss.tt_pv) r += 958;
 
         // Step 15. Prune at shallow depth.
         if (!nd.root_node and nd.pos.st.non_pawn_material[nd.us] != 0 and !qIsLoss(best_value)) {
@@ -195,8 +195,8 @@ pub inline fn runBack(nd: anytype) i32 {
             } else if (!nd.ss.follow_pv or !nd.pv_node) {
                 // Relaxed on the pawn-table read: the row is shared across workers and written
                 // concurrently by statsUpdate.
-                var history = contVal(cont_hist[0], moved_piece, to) + contVal(cont_hist[1], moved_piece, to) +
-                    @atomicLoad(i16, &pawn_row[@as(usize, moved_piece) * 64 + to], .monotonic);
+                var history = @divTrunc(961 * contVal(cont_hist[0], moved_piece, to) + 923 * contVal(cont_hist[1], moved_piece, to) +
+                    1012 * @as(i32, @atomicLoad(i16, &pawn_row[@as(usize, moved_piece) * 64 + to], .monotonic)), 1024);
                 if (history < search.historyPruneThreshold(depth)) continue;
                 history += @divTrunc(69 * @as(i32, nd.w.main_history[@as(usize, nd.us) * hist_uint16 + move]), 32);
                 lmr_depth += @divTrunc(history, search.lmrDivisor(depth));
@@ -251,16 +251,16 @@ pub inline fn runBack(nd: anytype) i32 {
 
         if (nd.ss.tt_pv)
             r -= search.lmrTtpvReduction(nd.pv_node, qIsValid(nd.tt_value) and nd.tt_value > alpha, nd.tt_depth >= depth, nd.cut_node);
-        r += 697;
-        r -= move_count * 65;
+        r += 696;
+        r -= move_count * 70;
         r -= search.lmrCorrReduction(nd.correction_value);
-        if (nd.cut_node) r += 4026 + 933 * @as(i32, @intFromBool(nd.tt_move == 0));
+        if (nd.cut_node) r += 4267 + 1031 * @as(i32, @intFromBool(nd.tt_move == 0));
         if (ssAdd(nd.ss, 1).cutoff_cnt > 1) {
-            r += 264 + 1095 * @as(i32, @intFromBool(ssAdd(nd.ss, 1).cutoff_cnt > 2)) + 1138 * @as(i32, @intFromBool(nd.all_node));
+            r += 257 + 1061 * @as(i32, @intFromBool(ssAdd(nd.ss, 1).cutoff_cnt > 2)) + 1154 * @as(i32, @intFromBool(nd.all_node));
         } else if (move == nd.tt_move) {
-            r -= 2179; // upstream 924d29d3c: simplify the first-picked-move (ttMove) reduction
+            r -= 1909; // upstream 924d29d3c: simplify the first-picked-move (ttMove) reduction
         }
-        if (nd.tt_capture) r += 1079;
+        if (nd.tt_capture) r += 1057;
 
         if (capture)
             nd.ss.stat_score = search.captureStatScore(q_piece_value[nd.pos.st.captured_piece], captVal(nd.w, moved_piece, to, nd.pos.st.captured_piece & 7))
@@ -285,16 +285,16 @@ pub inline fn runBack(nd: anytype) i32 {
             value = -searchImpl(nd.ctx, nd.pos_ptr, ssAdd(nd.ss, 1), -(alpha + 1), -alpha, d, true, .non_pv);
             nd.ss.reduction = 0;
             if (value > alpha) {
-                const do_deeper = d < new_depth and value > best_value + 53;
+                const do_deeper = d < new_depth and value > best_value + 58;
                 const do_shallower = value < best_value + 8;
                 new_depth += @as(i32, @intFromBool(do_deeper)) - @as(i32, @intFromBool(do_shallower));
                 if (new_depth > d)
                     value = -searchImpl(nd.ctx, nd.pos_ptr, ssAdd(nd.ss, 1), -(alpha + 1), -alpha, new_depth, !nd.cut_node, .non_pv);
-                updateContinuationHistories(nd.ss, moved_piece, to, 1334);
+                updateContinuationHistories(nd.ss, moved_piece, to, 1305);
             }
         } else if (!nd.pv_node or move_count > 1) {
-            if (nd.tt_move == 0) r += 1127;
-            value = -searchImpl(nd.ctx, nd.pos_ptr, ssAdd(nd.ss, 1), -(alpha + 1), -alpha, new_depth - @as(i32, @intFromBool(r > 5234)) - @as(i32, @intFromBool(r > 5487 and new_depth > 2)), !nd.cut_node, .non_pv);
+            if (nd.tt_move == 0) r += 1244;
+            value = -searchImpl(nd.ctx, nd.pos_ptr, ssAdd(nd.ss, 1), -(alpha + 1), -alpha, new_depth - @as(i32, @intFromBool(r > 5114)) - @as(i32, @intFromBool(r > 5309 and new_depth > 2)), !nd.cut_node, .non_pv);
         }
 
         // Step 20. Search a PV node's first move, or one that just failed high, in full.
@@ -368,7 +368,7 @@ pub inline fn runBack(nd: anytype) i32 {
         if (!nd.pv_node) ttMoveHistoryUpdate(nd.w, search.ttMoveHistoryMatchBonus(best_move == nd.tt_move));
     } else if (!nd.prior_capture and nd.prev_sq != @as(i32, sq_none)) {
         const psq: u8 = @intCast(nd.prev_sq);
-        const bonus_scale = search.priorBonusScale(nd.ss1.stat_score, depth, nd.ss1.move_count > 9, !nd.ss.in_check and best_value <= nd.ss.static_eval - 106, !nd.ss1.in_check and best_value <= -nd.ss1.static_eval - 68);
+        const bonus_scale = search.priorBonusScale(nd.ss1.stat_score, depth, nd.ss1.move_count > 8, !nd.ss.in_check and best_value <= nd.ss.static_eval - 111, !nd.ss1.in_check and best_value <= -nd.ss1.static_eval - 64);
         const scaled_bonus = search.priorScaledBonusBase(depth) * bonus_scale;
         updateContinuationHistories(nd.ss1, nd.pos.board[psq], psq, search.priorConthistScale(scaled_bonus));
         statsUpdate(&nd.w.main_history[@as(usize, nd.us ^ 1) * hist_uint16 + nd.ss1.current_move], search.priorMainhistScale(scaled_bonus), main_history_limit);
@@ -379,7 +379,7 @@ pub inline fn runBack(nd: anytype) i32 {
     } else if (nd.prev_sq != @as(i32, sq_none)) {
         std.debug.assert(nd.prior_capture);
         const psq: u8 = @intCast(nd.prev_sq);
-        statsUpdate(captEntry(nd.w, nd.pos.board[psq], psq, nd.pos.st.captured_piece & 7), 892, capture_history_limit);
+        statsUpdate(captEntry(nd.w, nd.pos.board[psq], psq, nd.pos.st.captured_piece & 7), 847, capture_history_limit);
     }
 
     if (nd.pv_node) best_value = @min(best_value, nd.max_value);
