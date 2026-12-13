@@ -20,7 +20,8 @@ The repository holds three things:
   the pure-Zig gate battery (the bench signature, golden-diff, metamorphic and
   liveness gates), the structural linters, and the upstream-sync tooling. No
   Stockfish C++ is vendored; the differential check against real upstream builds
-  vanilla Stockfish in a throwaway git worktree.
+  vanilla Stockfish from a `git archive` of the pinned commit
+  (`tools/upstream/upstream_oracle.sh`).
 - **The CI** — every push to `main` runs the parity battery across Linux x86-64/aarch64,
   Windows, and macOS, plus valgrind, formatting, and a non-blocking Zig-master
   compatibility lane; fuzzing and upstream-drift detection run on a schedule.
@@ -122,7 +123,7 @@ not embedded in the binary.
 | Evaluation | NNUE, external network file |
 | Endgames | Syzygy tablebases |
 | Protocol | UCI |
-| C surface | no exported C ABI — no `export fn`, `callconv(.c)`, `extern var`, or `[*c]`; imports only `malloc`/`free`/`exit` from libc |
+| C surface | no exported C ABI — no `export fn`, `callconv(.c)`, `extern var`, or `[*c]`; the `libc` module (`src/platform/libc.zig`) declares `malloc`/`free`/`exit`, and the rest of the libc it calls (`posix_memalign`, `mmap`, `open`/`read`, `clock_gettime`, …) goes through `std.c` |
 
 ## Project layout
 
@@ -142,7 +143,7 @@ zfish/
 |-- tools/               -- the gate harness, structural linters, upstream tooling
 |-- docs/                -- this documentation
 |-- resources/          -- the fetched NNUE network and Syzygy tablebases (untracked)
-|-- .github/workflows/   -- CI: parity matrix, fuzz, deep perft, upstream drift
+|-- .github/workflows/   -- CI: parity matrix, fuzz, deep perft, upstream drift, docs site
 `-- Copying.txt, AUTHORS -- GPL v3; Stockfish attribution
 ```
 
