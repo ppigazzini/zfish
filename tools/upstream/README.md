@@ -98,7 +98,7 @@ construction while this table called the same state expected, and a lane that is
 a lane nobody reads.
 
 Every one is Zone-A — reached only by a MALFORMED or sloppy input, or by a non-default option —
-so none of them costs the bit-exact bridge anything: `upstream-parity` is OK at 2429098 with
+so none of them costs the bit-exact bridge anything: `upstream-parity` is OK at 2372188 with
 both in place.
 
 | gate / row | zfish vs upstream | owner | expires when |
@@ -208,6 +208,8 @@ construct zfish does not have:
 | `fb49a3cb6` Notes on accumulator splitting | comments on the sparse affine's chain count. `nnue_affine.zig` already says upstream uses one chain at plain AVX2 and why zfish measured two. |
 | `29f9cb7be`, `2e01e797d`, `e24209a6d`, `86b3f2081` | upstream's Makefile and build scratch. zfish builds with `zig build`. |
 | `298f83a92`, `69777bf72` | upstream's CI workflows. zfish's lanes are its own. |
+| `71f1a50c6` Remove redundant weight permutation | stops permuting the paired int8 rows at load, since the pair's unpacks undo the packus order. zfish never permutes the feature transformer's weights at any tier (`nnue_parse.zig`): its accumulator stores in chunk order, so there is no permutation to drop. |
+| `08e3ce59c`, `a44bf2687`, `e48c70407`, `a8d7774c9`, `80c02495b` | upstream's CI workflows: the signature in the compiler check, iwyu from a container, sharded valgrind, the x86-32 debug build dropped, `make -j$(nproc)`. zfish's lanes are its own. |
 
 The parts of `22dfb404` (*miscellaneous cleanups*) that did not need porting: `nodes[n].size() == 0`
 -> `empty()` and `threads.size() == 0` -> `empty()` name a C++ container idiom Zig has no
@@ -252,6 +254,7 @@ carried and the divergence is named here. Re-open one only with a shape that los
 |---|---|
 | `54a85ce8f` Verify repetitions exactly and constexpr-generate the hash keys | a repetition becomes a key match AND a placement match: `StateInfo` carries the board packed two squares to a byte, `do_move` fills it, and both walks compare it -- `upcoming_repetition` after swapping the cuckoo move's two nibbles in the live placement. It answers differently from the key alone only on a 64-bit Zobrist collision inside one repetition walk; upstream measured it at -0.4 Elo and took it to stop false threefolds from collisions (issue 7279). Ported and measured on one 2389370-node tree (`perf_counters`, 10 rounds, `bench 16 1 13`; base/port instructions, below 1 means the port retires more; avx512icl / avx2 / sse41-popcnt / ssse3): upstream's shape 0.994 / 0.996 / 0.998 / 0.998 -- callgrind at avx2 puts most of it in `upcomingRepetition` falling out of line (the search had inlined it) and ~6 Ir per `doMove` in the pack; the compare moved into a `noinline` helper 0.993 / 0.996 / 0.998 / 0.998, the walk still out of line; that plus `upcomingRepetition` forced `inline` 0.996 / 0.999 / 0.999 / 0.999. A repetition here stays a key match, as before this sync. Its constexpr half has no counterpart: the keys are built at startup from the same PRNG. The sibling C port carried it at +0.17% (sse41) for fidelity. |
 | `aa6a76795` Fix history walks past the state ring buffer | upstream clamps `do_move`'s repetition walk, `has_repeated` and `upcoming_repetition` to `MAX_HIST - 1` (511) plies, because its 512-state ring (`436a73c9f`) has overwritten anything older. The chain here keeps every state, so there is nothing to overwrite; the clamp would only reproduce upstream's blind spot. A walk passes 511 plies only once `rule50` is past 511, where `isDraw` already scores every non-root node a draw unless it is checkmated -- so the answers differ only at a checkmated node, or in the root's `hasRepeated` for Syzygy ranking, after 512 or more pasted reversible plies. Ported and measured on one 1488683-node tree (`perf_counters`, `bench 16 1 13`): the three-way `@min` in each walk, 10 rounds, base/port 0.999 / 0.999 / 1.000 / 1.000 (avx512icl / avx2 / sse41-popcnt / ssse3); `plies_from_null` saturated at 511 where `doMove` increments it -- exact, since every reader takes `min(rule50, plies_from_null)` or tests it below 6 -- 5 rounds, +0.048% / +0.079% / +0.058% / +0.052% instructions. Its `syzygy_extend_pv` half fixes a ring overwrite this tree's linked chain cannot have. |
+| `99b07a083` Clean up seekMate in TB treatment | with the root in the tablebases, `seek_mate` becomes the TB score's decisiveness alone, where the `or` here also lets the previous score clear the threshold. They differ only on a non-decisive TB root whose search score reaches the threshold, and no root probed reaches it: the six TB roots and four TB draws (KNNvK, KRvKB, KRvKN) of the port's check and both `tb-cursed` roots at three limits each matched the oracle node for node without it, the net scoring every TB draw tried near zero. Every spelling lost at sse41 (`perf_budget`, `bench 16 1 8`, 5 rounds): upstream's ternary +0.0357%, a noinline helper +0.0315%, both operands computed then selected +0.0321%, the TB arm hinted unlikely +0.0357%. The old expression with its operands merely swapped costs +0.0356%, so the loss is not the port's work: both search bodies recompile (LLVM proves a `depth` range in `searchImpl` it did not) whatever the line computes. |
 
 **Ported** — the real changes in these ranges. Skipping these silently is how a port
 stops being a port:
@@ -373,6 +376,7 @@ stops being a port:
 | `22586d22a` | upstream's three stop-handling tests, plus a mate-in-one wait, are `parity-async` invariants 4-7. |
 | `bd7666cf4` | a root the tablebases call decisive seeks a mate from the first iteration; the probe's TB score is named `value_tb`. |
 | `5266764b1` | `export_net` answers `No embedded network to export`, as upstream's embedding-off build does; the writer, the `export-net` golden and arch-determinism's round-trip go with it. |
+| `702af649a` | the material key reads through `zobrist.material`, upstream's `Zobrist::material` (-0.0022% sse41, -0.0042% avx512icl), and the registry takes a table's home bucket from bits 1-12, above the side-to-move bit (`registry.homeBucket`; -0.0075% on a probing workload). The registry's probe wraps, so the old even-bucket start never overran here as upstream's could; it lengthened every chain. |
 | `dfdff79ee` | the default net becomes `nn-f12a5c2e781c.nnue` (a warmup-stable-decay schedule with factorised K32H3, threat and pawn-pair inputs). Name only -- same SFNNv20 architecture, so the parser, the layer-stack table and the hash are untouched. Bench 2372188. |
 
 **They pay, and that is a separate measurement.** Ablating the hybrid step and the shared
