@@ -7,7 +7,7 @@ its structure.
 
 | Reference | Use |
 |---|---|
-| [Stockfish](https://github.com/official-stockfish/Stockfish) | The engine zfish ports. The source of all chess strength, the search and evaluation behaviour zfish reproduces bit-exactly, and the NNUE networks. No Stockfish C++ is vendored here; the differential check builds pristine upstream in a throwaway git worktree — see [tooling-ci.md](tooling-ci.md). |
+| [Stockfish](https://github.com/official-stockfish/Stockfish) | The engine zfish ports. The source of all chess strength, the search and evaluation behaviour zfish reproduces bit-exactly, and the NNUE networks. No Stockfish C++ is vendored here; the differential check builds pristine upstream from a `git archive` of the pinned commit — see [tooling-ci.md](tooling-ci.md). |
 | [Stockfish docs](https://official-stockfish.github.io/docs/stockfish-wiki/Home.html) | Engine behaviour, UCI options, and terminology. |
 | [Stockfish commit history](https://github.com/official-stockfish/Stockfish/commits/master) | The authority for a bench-moving change. A sync ports a real upstream commit and lands bit-exact at that commit's `Bench:`. |
 
