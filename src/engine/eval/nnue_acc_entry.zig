@@ -1,6 +1,5 @@
 // Hold the two accumulator steps that start from a REFRESH-CACHE ENTRY rather than from
-// the previous slot: the entry diff itself, and the hybrid king-move step built on two of
-// them. Split out of nnue_acc_update.zig, which the god-file gate put over its line when
+// the previous slot: the entry diff itself, and the hybrid step built on two of them. Split out of nnue_acc_update.zig, which the god-file gate put over its line when
 // the hybrid step landed. One-way: nnue_acc_update imports this, never the reverse.
 
 const std = @import("std");
@@ -133,80 +132,51 @@ pub fn entryDiffIndices(
     return .{ .removed_len = removed_len, .added_len = added_len };
 }
 
-/// State upstream's six conditions for the hybrid step in one predicate
-/// (nnue_accumulator.cpp, evaluate_side). Each one is load-bearing:
-///   * the moved piece is THIS perspective's king -- otherwise nothing rebuckets;
-///   * the perspective's K32H3 block before the move is `block`, the live one -- a king
-///     that takes the last rook, or the opponent's only queen, moves the accumulation to
-///     another block's rows, which the step cannot carry across. It reads the block the
-///     slot recorded, not the captured-piece byte, so no stale byte is consulted;
-///   * the slot below is computed for this perspective -- the step reads it as `computed`;
-///   * at least MIN_PC_COUNT_HYBRID pieces -- below that, summing the threat/pair features
-///     from scratch is cheaper than reconstructing the source bucket;
-///   * the king stayed on its half, i.e. bit 2 of from and to agree -- crossing the centre
-///     file re-orients every threat and pair index, which is what the step keeps;
-///   * no add_sq, which excludes castling, because that relocates a rook as well.
-pub fn hybridApplicable(stack: *const AccumulatorStack, pos: *const Position, perspective: u8, block: u8, latest_index: usize) bool {
-    const min_pc_count_hybrid: u32 = 15;
-    const diff = psqDiff(stateBytesConst(psq_feature, latest_index, stack));
-    if (diff.pc != layout.kingPiece(perspective)) return false;
-    if (layout.blockBefore(layout.stackBytes(stack), latest_index, perspective) != block) return false;
-    if (!stateComputed(stack, psq_feature, latest_index - 1, perspective)) return false;
-    if (@popCount(pos.by_type_bb[0]) < min_pc_count_hybrid) return false;
-    if ((diff.from & 0b100) != (diff.to & 0b100)) return false;
-    if (diff.add_sq != sq_none) return false;
-    return true;
-}
-
-/// Take a same-half king move incrementally -- upstream's update_accumulator_hybrid.
+/// Take a slot that forces a refresh incrementally off the slot below it -- the step of
+/// upstream's try_hybrid_update (d1579d706). The caller has checked that the king stayed
+/// on its half and that the slot below is computed.
 ///
-///   target = computed - <old-bucket K32H3> + <new-bucket K32H3> + <this ply's thr/pp delta>
+///   target = computed - <old entry> + <new entry> + <this ply's thr/pp delta>
 ///
-/// Both K32H3 buckets come from the refresh cache, under the one block the move kept
-/// (hybridApplicable refuses a king move that changed it). The OLD bucket's board is the position
-/// BEFORE the move, which does not exist anywhere: reconstruct it by undoing the king move
-/// on a copy of the piece array. That copy is the only board this file builds rather than
-/// reads, and it is why the step is bounded by a piece count -- on a sparse board, summing
-/// the threat/pair features outright beats reconstructing the source bucket.
+/// Each entry is the refresh cache's K32H3 accumulation for one (block, king square):
+/// the OLD one, under the block and king square the slot below was computed with, read
+/// against the board before this ply; the NEW one, under this slot's, read against the
+/// board after it. Neither board need be `pos`: the slot can sit below the top, so the
+/// later plies are taken back on a copy of the piece array first. The threat and pawn-pair
+/// orientation depends only on the king's half, which is why the computed accumulation
+/// carries them across.
+///
+/// The new entry is brought up to date and stored, as the refresh does. The old entry's
+/// diff is folded into the target unstored -- the same value as storing the old entry
+/// first, since every step is a wrapping i16 add or subtract.
 pub fn updateHybrid(
     perspective: u8,
     king_square: u8,
     block: u8,
+    old_king_square: u8,
+    old_block: u8,
     stack: *AccumulatorStack,
     pos: *const Position,
     feature_transformer: *const FeatureTransformer,
     cache: *RefreshCache,
-    latest_index: usize,
+    index: usize,
 ) void {
-    const diff = psqDiff(stateBytesConst(psq_feature, latest_index, stack));
-    const old_ksq = diff.from;
-    const new_ksq = diff.to;
-    std.debug.assert(old_ksq != new_ksq);
-    std.debug.assert(new_ksq == king_square);
-
-    // Rebuild the pre-move board. The king now stands on `to`; put back whatever `to` held
-    // (a captured piece, or nothing) and restore the king to `from`.
-    var previous_pieces: [64]u8 align(64) = pos.board;
-    var previous_piece_bb = pos.by_type_bb[0];
-    // Upstream's own assertions on the reconstruction, and they state what it assumes: the
-    // king really is on `to` now, and `from` really is empty. Free in ReleaseFast.
-    std.debug.assert(previous_pieces[new_ksq] == diff.pc);
-    if (diff.remove_sq != sq_none) {
-        std.debug.assert(diff.remove_sq == new_ksq);
-        previous_pieces[new_ksq] = diff.remove_pc;
-    } else {
-        previous_pieces[new_ksq] = no_piece;
-        previous_piece_bb &= ~(@as(u64, 1) << @intCast(new_ksq));
+    // Recover the board at this slot, then the one before its ply.
+    var pieces: [64]u8 align(64) = pos.board;
+    var piece_bb = pos.by_type_bb[0];
+    var later = layout.stackSize(stack) - 1;
+    while (later > index) : (later -= 1) {
+        layout.undoDirtyPiece(psqDiff(stateBytesConst(psq_feature, later, stack)), &pieces, &piece_bb);
     }
-    std.debug.assert(previous_pieces[old_ksq] == no_piece);
-    previous_pieces[old_ksq] = diff.pc;
-    previous_piece_bb |= @as(u64, 1) << @intCast(old_ksq);
+    var previous_pieces: [64]u8 align(64) = pieces;
+    var previous_piece_bb = piece_bb;
+    layout.undoDirtyPiece(psqDiff(stateBytesConst(psq_feature, index, stack)), &previous_pieces, &previous_piece_bb);
 
-    const old_entry_ptr = cacheEntry(cache, block, old_ksq, perspective);
-    const new_entry_ptr = cacheEntry(cache, block, new_ksq, perspective);
+    const old_entry_ptr = cacheEntry(cache, old_block, old_king_square, perspective);
+    const new_entry_ptr = cacheEntry(cache, block, king_square, perspective);
 
     // "Removed" is what must come OUT of the cache entry, "added" what must go IN, to turn
-    // that entry into the accumulator we want -- for each bucket against its own board.
+    // that entry into the accumulator we want -- for each entry against its own board.
     var old_removed: [psq_index_capacity]PsqIndex = undefined;
     var old_added: [psq_index_capacity]PsqIndex = undefined;
     const old_diff = entryDiffIndices(
@@ -215,7 +185,7 @@ pub fn updateHybrid(
         &previous_pieces,
         previous_piece_bb,
         perspective,
-        old_ksq,
+        old_king_square,
         &old_removed,
         &old_added,
     );
@@ -225,17 +195,17 @@ pub fn updateHybrid(
     const new_diff = entryDiffIndices(
         cacheEntryPiecesMut(new_entry_ptr),
         cacheEntryPieceBb(new_entry_ptr),
-        &pos.board,
-        pos.by_type_bb[0],
+        &pieces,
+        piece_bb,
         perspective,
-        new_ksq,
+        king_square,
         &new_removed,
         &new_added,
     );
 
     // This ply's threat + pawn-pair change, oriented at the NEW king square, forward.
-    const thr_diff = threatDiff(stateBytesConst(threat_feature, latest_index, stack));
-    const route_mask = nnue_feature.threatRouteMask(perspective, new_ksq, true);
+    const thr_diff = threatDiff(stateBytesConst(threat_feature, index, stack));
+    const route_mask = nnue_feature.threatRouteMask(perspective, king_square, true);
     var thr_removed: [threat_index_capacity]u32 = undefined;
     var thr_added: [threat_index_capacity]u32 = undefined;
     const thr_lens = nnue_feature.fullAppendChanged(
@@ -244,11 +214,11 @@ pub fn updateHybrid(
         &thr_removed,
         &thr_added,
     );
-    const pp = nnue_feature.ppAppendChanged(perspective, new_ksq, &thr_diff.pp_before, &thr_diff.pp_after, &thr_removed, thr_lens.removed, &thr_added, thr_lens.added);
+    const pp = nnue_feature.ppAppendChanged(perspective, king_square, &thr_diff.pp_before, &thr_diff.pp_after, &thr_removed, thr_lens.removed, &thr_added, thr_lens.added);
 
     applyHybridDelta(
-        stateAccumulationMut(psq_feature, latest_index, stack, perspective),
-        stateAccumulationConst(psq_feature, latest_index - 1, stack, perspective),
+        stateAccumulationMut(psq_feature, index, stack, perspective),
+        stateAccumulationConst(psq_feature, index - 1, stack, perspective),
         cacheEntryAccumulationMut(new_entry_ptr),
         cacheEntryAccumulationMut(old_entry_ptr),
         new_removed[0..new_diff.removed_len],
@@ -258,12 +228,12 @@ pub fn updateHybrid(
         thr_removed[0..pp.removed],
         thr_added[0..pp.added],
         featureTransformerPsqWeights(feature_transformer, block),
+        featureTransformerPsqWeights(feature_transformer, old_block),
         featureTransformerThreatWeights(feature_transformer),
     );
 
-    // Only the DESTINATION entry was refreshed in place; the source entry is untouched.
-    @memcpy(cacheEntryPiecesMut(new_entry_ptr), pos.board[0..]);
-    setCacheEntryPieceBb(new_entry_ptr, pos.by_type_bb[0]);
+    @memcpy(cacheEntryPiecesMut(new_entry_ptr), pieces[0..]);
+    setCacheEntryPieceBb(new_entry_ptr, piece_bb);
 
-    stateBytesMut(psq_feature, latest_index, stack)[computed_offset + perspective] = 1;
+    stateBytesMut(psq_feature, index, stack)[computed_offset + perspective] = 1;
 }

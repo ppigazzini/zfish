@@ -44,7 +44,6 @@ const applyCombinedBoth = nnue_acc_both.applyCombinedBoth;
 
 const nnue_acc_entry = @import("nnue_acc_entry.zig");
 const entryDiffIndices = nnue_acc_entry.entryDiffIndices;
-const hybridApplicable = nnue_acc_entry.hybridApplicable;
 const updateHybrid = nnue_acc_entry.updateHybrid;
 
 const layout = @import("nnue_acc_layout.zig");
@@ -65,6 +64,7 @@ const ThreatDiffView = layout.ThreatDiffView;
 pub const AccumulatorStack = layout.AccumulatorStack;
 const computed_offset = layout.computed_offset;
 const findLastUsable = layout.findLastUsable;
+const findLastUsableFrom = layout.findLastUsableFrom;
 const stackSize = layout.stackSize;
 const stateComputed = layout.stateComputed;
 const stateBytesConst = layout.stateBytesConst;
@@ -113,7 +113,8 @@ pub const PathCounts = struct {
     refresh: u64 = 0,
     /// Slots below a refreshed top, filled by walking back down.
     backward: u64 = 0,
-    /// A same-half king move, taken off the previous slot instead of refreshed.
+    /// A refresh point whose king kept its half, taken off the slot below instead of
+    /// refreshed.
     hybrid: u64 = 0,
     /// A ply of the common suffix, taken for both perspectives in one step.
     shared: u64 = 0,
@@ -218,7 +219,9 @@ pub fn evaluateSide(
     // Build the threat route mask once per walk (it depends only on
     // perspective, king square and direction), so no per-ply step re-derives
     // the orientation.
-    if (stateComputed(stack, psq_feature, last_usable, perspective)) {
+    if (stateComputed(stack, psq_feature, last_usable, perspective) or
+        tryHybridUpdate(perspective, stack, pos, feature_transformer, cache, last_usable, king_square, block))
+    {
         const route_mask = nnue_feature.threatRouteMask(perspective, king_square, true);
         var next = last_usable + 1;
         while (next < size) : (next += 1) {
@@ -226,16 +229,6 @@ pub fn evaluateSide(
             applyCombined(stack, perspective, feature_transformer, king_square, block, route_mask, next, next - 1, true);
         }
     } else {
-        // A king move that stayed on its half of the board keeps the whole threat and
-        // pawn-pair accumulation, so it can be taken incrementally off the previous slot
-        // instead of refreshed from the board.
-        const latest_index = size - 1;
-        if (size >= 2 and hybridApplicable(stack, pos, perspective, block, latest_index)) {
-            countPath(.hybrid);
-            updateHybrid(perspective, king_square, block, stack, pos, feature_transformer, cache, latest_index);
-            return;
-        }
-
         countPath(.refresh);
         refreshCombined(perspective, king_square, block, stack, pos, feature_transformer, cache);
 
@@ -246,6 +239,49 @@ pub fn evaluateSide(
             applyCombined(stack, perspective, feature_transformer, king_square, block, route_mask, computed_index - 1, computed_index, false);
         }
     }
+}
+
+/// Take the refresh point `index` incrementally where the king kept its half of the board
+/// -- upstream's try_hybrid_update (d1579d706). The threat and pawn-pair accumulation
+/// depends only on that half, so it carries across a king move, a K32H3 block change (a
+/// queen or the last rook captured), a castling, and a refresh point below the top. Decline
+/// below MIN_PC_COUNT_HYBRID pieces, where summing the threat features outright is cheaper,
+/// and where nothing rebuckets -- a Chess960 castling that leaves the king in place. A
+/// slot below that was never computed is first walked forward under the OLD king square
+/// and block, from the nearest computed slot that walk can reach.
+fn tryHybridUpdate(
+    perspective: u8,
+    stack: *AccumulatorStack,
+    pos: *const Position,
+    feature_transformer: *const FeatureTransformer,
+    cache: *RefreshCache,
+    index: usize,
+    king_square: u8,
+    block: u8,
+) bool {
+    const min_pc_count_hybrid: u32 = 15;
+    if (index == 0 or @popCount(pos.by_type_bb[0]) < min_pc_count_hybrid) return false;
+
+    const diff = psqDiff(stateBytesConst(psq_feature, index, stack));
+    const old_king_square: u8 = if (diff.pc == layout.kingPiece(perspective)) diff.from else king_square;
+    const old_block = layout.blockBefore(layout.stackBytes(stack), index, perspective);
+    if (((old_king_square ^ king_square) & 0b100) != 0 or (old_king_square == king_square and old_block == block))
+        return false;
+
+    if (!stateComputed(stack, psq_feature, index - 1, perspective)) {
+        const begin = findLastUsableFrom(stack, perspective, old_block, index - 1);
+        if (!stateComputed(stack, psq_feature, begin, perspective)) return false;
+        const route_mask = nnue_feature.threatRouteMask(perspective, old_king_square, true);
+        var next = begin + 1;
+        while (next < index) : (next += 1) {
+            countPath(.forward);
+            applyCombined(stack, perspective, feature_transformer, old_king_square, old_block, route_mask, next, next - 1, true);
+        }
+    }
+
+    countPath(.hybrid);
+    updateHybrid(perspective, king_square, block, old_king_square, old_block, stack, pos, feature_transformer, cache, index);
+    return true;
 }
 
 /// Perform the fused refresh -- upstream's update_accumulator_refresh_cache: compute the

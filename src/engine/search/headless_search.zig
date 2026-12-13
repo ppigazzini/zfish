@@ -295,7 +295,7 @@ test "headless search: searchPosition over many random legal lines stays crash-f
 //
 // The accumulator has five ways to bring the top slot up to date -- the shared
 // both-perspectives walk, a per-side forward walk, a refresh from the board, the
-// backward fill below a refreshed top, and the hybrid same-half king move -- and they
+// backward fill below a refreshed top, and the hybrid step at a refresh point -- and they
 // all produce the same numbers. That is precisely what makes a dead one invisible: a
 // route that stops running is answered correctly by the route that replaces it, so no
 // value moves, the tree is identical, and the node count does not budge. bench, every
@@ -332,12 +332,12 @@ test "headless search: every accumulator update route is exercised" {
 }
 
 // Assert the K32H3 block survives every update route. A ply that changes a perspective's
-// block moves its whole accumulation onto another block's rows, so the stack must refresh
-// rather than step -- and the hybrid king-move step must refuse a king whose capture changes
-// the block, since it carries the accumulation across inside ONE block. Each case evaluates
-// the ply through the stack, whatever route the update picks, and requires the score a
-// from-scratch rebuild of the same board gives. The bench does not reach the hybrid guard:
-// no bench position has a king change its block by a capture with fifteen pieces left.
+// block moves its whole accumulation onto another block's rows, so the stack either
+// refreshes or takes the hybrid step, which reads the old entry under the old block and
+// the new one under the new. Each case evaluates the ply through the stack, whatever route
+// the update picks, and requires the score a from-scratch rebuild of the same board gives.
+// The bench does not reach every shape: no bench position has a king change its block by a
+// capture with fifteen pieces left.
 var walk_stack_buf: [worker_layout.accumulator_stack_size]u8 align(64) = undefined;
 var walk_cache_buf: [worker_layout.accumulator_caches_size]u8 align(64) = undefined;
 var fresh_stack_buf: [worker_layout.accumulator_stack_size]u8 align(64) = undefined;
@@ -397,5 +397,56 @@ test "headless search: a K32H3 block change evaluates incrementally as it does r
         const out = nnue_acc.stackPush(stack, &p);
         position.doMove(&p, wanted, &next, @intFromBool(position.givesCheck(&p, wanted)), out.dirty_piece, out.dirty_threats, null);
         try std.testing.expectEqual(rebuiltEval(&p, biases), network.evaluate(&p, stack, cache));
+    }
+}
+
+// Assert each reach the hybrid step gained in upstream d1579d706 is TAKEN, and agrees with a
+// rebuild. Every line evaluates its root, then plays its moves with no evaluation between
+// them, so the refresh point the hybrid step starts from sits wherever the line puts it:
+// a castling at the top, a king move below the top, and a king move over two uncomputed
+// slots, which the step first walks forward under the old king square.
+test "headless search: the hybrid step takes castling, a lower refresh point and an uncomputed parent" {
+    position.initRuntime();
+    if (network.ftPtr() == null) {
+        const dir = "resources/";
+        network.load(dir, "");
+    }
+    const ft = network.ftPtr() orelse return error.SkipZigTest;
+    const biases: [*]const i16 = @ptrCast(@alignCast(ft));
+
+    const castling: u16 = 3 << 14;
+    const fen = "r3k2r/pppqbppp/2np1n2/4p3/4P3/2NP1N2/PPPQBPPP/R3K2R w KQkq - 0 8";
+    const Move = struct { from: u8, to: u8, flags: u16 = 0 };
+    const lines = [_][]const Move{
+        // O-O: the king e1 -> g1 keeps its half, and the rook moves with it.
+        &.{.{ .from = 4, .to = 7, .flags = castling }},
+        // Kf1, then ...a6: the king move is a refresh point one slot below the top.
+        &.{ .{ .from = 4, .to = 5 }, .{ .from = 48, .to = 40 } },
+        // a3, ...a6, Kf1: the king move sits on two slots nobody computed.
+        &.{ .{ .from = 8, .to = 16 }, .{ .from = 48, .to = 40 }, .{ .from = 4, .to = 5 } },
+    };
+    const stack: *nnue_acc.AccumulatorStack = @ptrCast(&walk_stack_buf);
+    const cache: *nnue_acc.RefreshCache = @ptrCast(&walk_cache_buf);
+    for (lines) |line| {
+        var p: position.Position align(64) = undefined;
+        var states: [4]position.StateInfo align(16) = undefined;
+        _ = position.setPosition(&p, fen.ptr, fen.len, 0, &states[0], worker_layout.position_size, worker_layout.state_info_size);
+
+        nnue_acc.stackReset(stack);
+        nnue_acc.clearRefreshCache(cache, biases);
+        _ = network.evaluate(&p, stack, cache); // compute the root slot for both sides
+
+        for (line, 1..) |m, ply| {
+            const wanted: u16 = m.flags | (@as(u16, m.from) << 6) | m.to;
+            var legal: [256]u16 = undefined;
+            const n = movegen.generateLegal(&p, &legal);
+            try std.testing.expect(std.mem.findScalar(u16, legal[0..n], wanted) != null);
+            const out = nnue_acc.stackPush(stack, &p);
+            position.doMove(&p, wanted, &states[ply], @intFromBool(position.givesCheck(&p, wanted)), out.dirty_piece, out.dirty_threats, null);
+        }
+
+        const hybrid_before = nnue_acc.path_counts.hybrid;
+        try std.testing.expectEqual(rebuiltEval(&p, biases), network.evaluate(&p, stack, cache));
+        try std.testing.expect(nnue_acc.path_counts.hybrid > hybrid_before);
     }
 }

@@ -331,13 +331,14 @@ pub fn applyRefreshFused(
     }
 }
 
-/// Take a same-half king move incrementally -- upstream's update_accumulator_hybrid
-/// (nnue_accumulator.cpp). A king move rebuckets every K32H3 index, but the threat and
-/// pawn-pair orientation depends only on which HALF of the board the king stands on, so a
-/// king move that stays on its half keeps that whole accumulation. Only the K32H3 half
-/// has to change buckets, and both buckets are reachable from the refresh cache:
+/// Take a refresh point incrementally -- upstream's try_hybrid_update (nnue_accumulator.cpp).
+/// A king move rebuckets every K32H3 index and a block change moves it onto other rows, but
+/// the threat and pawn-pair orientation depends only on which HALF of the board the king
+/// stands on, so while the king keeps its half that whole accumulation carries across. Only
+/// the K32H3 half changes, and both entries are reachable from the refresh cache, each
+/// under its own block's rows:
 ///
-///   target = computed - <old-bucket K32H3> + <new-bucket K32H3> + <this ply's thr/pp delta>
+///   target = computed - <old entry> + <new entry> + <this ply's thr/pp delta>
 ///
 /// One register per tile carries the destination-entry refresh, the bucket swap and the
 /// threat delta, so the 2 KB row is loaded once. `new_entry` is refreshed in place
@@ -359,6 +360,7 @@ pub fn applyHybridDelta(
     thr_removed: []const u32,
     thr_added: []const u32,
     psq_weights: [*]align(64) const i8,
+    old_psq_weights: [*]align(64) const i8,
     thr_weights: [*]align(64) const i8,
 ) void {
     const V = row_tile_width;
@@ -371,9 +373,9 @@ pub fn applyHybridDelta(
         // The old entry's removed rows go back in, its added rows come out.
         var rows_removed: WeightRows = .empty();
         var rows_added: WeightRows = .empty();
-        rows_added.appendPsq(old_removed, psq_weights);
+        rows_added.appendPsq(old_removed, old_psq_weights);
         rows_added.appendThreat(thr_added, thr_weights);
-        rows_removed.appendPsq(old_added, psq_weights);
+        rows_removed.appendPsq(old_added, old_psq_weights);
         rows_removed.appendThreat(thr_removed, thr_weights);
         var d: usize = 0;
         while (d < half_dimensions) : (d += V) {
@@ -402,8 +404,8 @@ pub fn applyHybridDelta(
 
         // The old entry is a cache state, not the pre-move position, so undo its own diff:
         // its removed rows are re-added and its added rows taken back out.
-        tileRows(u16, true, &acc, old_removed, psq_weights, d);
-        tileRows(u16, false, &acc, old_added, psq_weights, d);
+        tileRows(u16, true, &acc, old_removed, old_psq_weights, d);
+        tileRows(u16, false, &acc, old_added, old_psq_weights, d);
 
         // This ply's threat/pawn-pair change, at the new king square.
         tileRows(u32, false, &acc, thr_removed, thr_weights, d);

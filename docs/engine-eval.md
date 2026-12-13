@@ -28,7 +28,7 @@ for the same position.
 | **accumulator** | |
 | `nnue_acc_layout.zig` | the accumulator-stack byte layout: strides, diff records, the per-slot K32H3 block record, the `AccumulatorStack` handle, every state/diff accessor, and `findLastUsable` |
 | `nnue_acc_update.zig` | the update algorithm: `evaluateSide`, the refresh path, and the fused incremental step |
-| `nnue_acc_entry.zig` | the two steps that start from a refresh-cache ENTRY: the entry diff both of them share, and `updateHybrid`, the same-half king move |
+| `nnue_acc_entry.zig` | the two steps that start from a refresh-cache ENTRY: the entry diff both of them share, and `updateHybrid`, a refresh point whose king kept its half |
 | `nnue_acc_both.zig` | `applyCombinedBoth` — one ply taken for BOTH perspectives, decoding each diff once |
 | `nnue_acc_rowops.zig` | the `@Vector` weight-row add/sub kernels: `applyCombinedDelta`, `applyRefreshFused` and `applyHybridDelta` — all of them expressed through one sign-comptime int8 row applier, `tileRows` (upstream's `apply_psq_features`/`apply_threat_features` over `apply_feature_single`), except on the SSSE3 tier, where they pair their rows instead (`WeightRows`, below) |
 | `nnue_transform_packus.zig` | the transform's packus clip-multiply-narrow kernels, one per x86 vector width (`packusTransform64`/`32`/`16`), and the scalar-reference tests that pin them |
@@ -299,38 +299,40 @@ flowchart TD
     F --> G
 ```
 
-**Hybrid.** A king move rebuckets every K32H3 index, so it would normally force a full
-refresh — but the threat and pawn-pair orientation depends only on which **half** of the
-board the king stands on. A king move that stays on its half therefore keeps that whole
-accumulation, and only the K32H3 half has to change buckets. Both buckets are reachable
-from the refresh cache under the block the move kept, so the step is
+**Hybrid.** A king move rebuckets every K32H3 index, and a block change (a queen or the
+last rook captured) moves the accumulation onto another block's rows, so either would
+normally force a full refresh — but the threat and pawn-pair orientation depends only on
+which **half** of the board the king stands on. While the king keeps its half, that whole
+accumulation carries across, and only the K32H3 part changes. Both K32H3 parts are
+reachable from the refresh cache, each under its own block, so the step is
 
 ```
-target = computed − <old-bucket K32H3> + <new-bucket K32H3> + <this ply's threat/pp delta>
+target = computed − <old entry> + <new entry> + <this ply's threat/pp delta>
 ```
 
-`nnue_acc_entry.zig` owns it (`updateHybrid`), together with the entry diff that the
-refresh path shares. The old bucket's board is the position *before* the move, which
-exists nowhere: the step reconstructs it by undoing the king move on a copy of the piece
-array — the only board the accumulator builds rather than reads, and the reason the step
-is bounded below by `hybridApplicable`'s `min_pc_count_hybrid = 15` pieces. Below that, summing the threat and
-pair features outright beats reconstructing the source bucket. Castling is excluded
-because it relocates a rook as well, and so is a king move whose capture changes the
-perspective's block — the last rook, or the opponent's only queen: `computed` was
-accumulated in the other block's rows. `hybridApplicable` tests that as upstream does,
-the block the slot recorded before the move against the live one, so it reads no
-captured-piece byte at all.
+`nnue_acc_update.tryHybridUpdate` takes it at the refresh point the walk stopped on,
+which need not be the top slot (upstream `d1579d706`), and `nnue_acc_entry.updateHybrid`
+does the arithmetic, together with the entry diff the refresh path shares. Neither entry's
+board need be the live one: the step undoes the later plies on a copy of the piece array
+to recover the refresh point's board, and that ply too for the one before it — the only
+boards the accumulator builds rather than reads, and the reason the step is bounded below
+by `min_pc_count_hybrid = 15` pieces. Below that, summing the threat and pair features
+outright beats reconstructing the entries. A slot below the refresh point that was never
+computed is first walked forward under the OLD king square and block, from the nearest
+computed slot that walk reaches (`findLastUsableFrom`); with none, the step declines.
+Castling is taken like any king move. A Chess960 castling that leaves the king in place
+and keeps its block declines, because nothing rebuckets and the two entries would be one.
 
-`hybridApplicable`'s conditions are not all the same kind, and the bench separates
-most of them. Dropping the same-half test **moves the node count**; so does allowing
-castling — both are correctness conditions, and the step computes a different accumulator
-without them. Dropping the piece-count bound leaves the count **unchanged**: that one is
-purely the cost threshold it is described as. Dropping the block guard ALSO leaves
-the count unchanged, and that one is a correctness condition the bench cannot reach: no
-bench position has a king change its block by a capture with fifteen pieces left.
-`headless_search.zig`'s *"a K32H3 block change evaluates incrementally as it does
-rebuilt"* test is what fails without it. Dropping the block term of the refresh predicate
-is not blind — the bench moves, and that test fails with it.
+The conditions are not all the same kind. Dropping the same-half test **moves the node
+count** — a correctness condition: the step computes a different accumulator without it.
+Dropping the piece-count bound leaves the count **unchanged**: that one is purely the cost
+threshold it is described as. `headless_search.zig`'s *"the hybrid step takes castling, a
+lower refresh point and an uncomputed parent"* test requires each of those three reaches
+to run and to agree with a rebuild, and its *"a K32H3 block change evaluates
+incrementally as it does rebuilt"* test covers the block-changing captures, which the
+bench cannot reach: no bench position has a king change its block by a capture with
+fifteen pieces left. Dropping the block term of the refresh predicate is not blind — the
+bench moves, and that test fails with it.
 Re-derive this rather than trusting it — mutate the predicate and run `zig build signature`
 and `zig build test`.
 

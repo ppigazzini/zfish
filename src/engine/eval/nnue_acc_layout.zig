@@ -215,8 +215,14 @@ comptime {
 /// 4d829bf8a): a slot the walk passes kept its block, so each one it reaches was left in
 /// the live block, and the two tests stop on the same slot.
 pub fn findLastUsable(stack: *const AccumulatorStack, perspective: u8, block: u8) usize {
-    const size = stackSize(stack);
-    var current = size - 1;
+    return findLastUsableFrom(stack, perspective, block, stackSize(stack) - 1);
+}
+
+/// Walk back from `index` rather than from the top, judging every slot against `block`
+/// -- upstream's three-argument find_last_usable_accumulator (d1579d706). The hybrid step
+/// uses it to reach a computed slot below an uncomputed parent under the OLD block.
+pub fn findLastUsableFrom(stack: *const AccumulatorStack, perspective: u8, block: u8, index: usize) usize {
+    var current = index;
 
     while (current > 0) : (current -= 1) {
         if (stateComputed(stack, psq_feature, current, perspective))
@@ -324,6 +330,27 @@ pub fn diffBytesMut(feature_kind: u8, index: usize, stack: *AccumulatorStack) [*
 
 pub fn psqDiff(bytes: [*]const u8) HalfDiff {
     return @as(*const HalfDiff, @ptrCast(@alignCast(bytes + psq_diff_offset))).*;
+}
+
+/// Take one ply's piece moves back off a board -- upstream's undo_dirty_piece (d1579d706).
+/// The order is load-bearing for Chess960 castling, where the king's destination can be
+/// the rook's origin and the rook's destination the king's: clear both destinations, then
+/// put the captured or castling piece back, then the mover.
+pub fn undoDirtyPiece(d: HalfDiff, pieces: *[64]u8, piece_bb: *u64) void {
+    if (d.to != sq_none) {
+        pieces[d.to] = no_piece;
+        piece_bb.* &= ~(@as(u64, 1) << @intCast(d.to));
+    }
+    if (d.add_sq != sq_none) {
+        pieces[d.add_sq] = no_piece;
+        piece_bb.* &= ~(@as(u64, 1) << @intCast(d.add_sq));
+    }
+    if (d.remove_sq != sq_none) {
+        pieces[d.remove_sq] = d.remove_pc;
+        piece_bb.* |= @as(u64, 1) << @intCast(d.remove_sq);
+    }
+    pieces[d.from] = d.pc;
+    piece_bb.* |= @as(u64, 1) << @intCast(d.from);
 }
 
 /// Return a POINTER into the (stable) accumulator state bytes, not a by-value copy: the view
