@@ -363,14 +363,8 @@ pub fn skillPickBest(id: *const ZfishIdState, multi_pv: usize) u16 {
     return best;
 }
 /// Swap rootMoves[0] with the RootMove whose pv[0]==move, and report whether anything moved:
-/// a move already first, or one not in the list, leaves the order as it was. A losing pick
-/// scored below the line it displaced is reported as a lower bound: its mated-in distance
-/// was only searched far enough to lose to the best line, so it is shorter than the truth
-/// (upstream c5452e1f8). The bound replaces any upper bound the line carried: upstream sets
-/// only inexactLower, so a pick that failed low -- or was not searched in the last
-/// iteration, whose -VALUE_INFINITE is_loss also reads as a loss -- keeps a stale
-/// inexactUpper and trips output_pv's two-bounds assert once 92c6666cc re-sends its PV. The
-/// output is the same either way: output_pv tests lower first.
+/// a move already first, or one not in the list, leaves the order as it was. The promoted
+/// line's bounds are then settled by `skillPickBounds`.
 pub fn skillSwapBest(id: *const ZfishIdState, move: u16) bool {
     var i: usize = 0;
     while (i < id.root_moves_count and id.root_moves[i].pv.at(0) != move) : (i += 1) {}
@@ -379,9 +373,60 @@ pub fn skillSwapBest(id: *const ZfishIdState, move: u16) bool {
     const tmp = id.root_moves[0];
     id.root_moves[0] = id.root_moves[i];
     id.root_moves[i] = tmp;
-    if (idIsLoss(id.root_moves[0].score) and id.root_moves[0].score < best_score) {
-        id.root_moves[0].inexact_lower = true;
-        id.root_moves[0].inexact_upper = false;
-    }
+    skillPickBounds(&id.root_moves[0], best_score);
     return true;
+}
+
+/// Never show a skill pick's mated-in score as exact when it is too short. A losing pick
+/// scored below the line it displaced was searched only far enough to lose to it, so it
+/// is a lower bound (upstream c5452e1f8), and the bound replaces any upper bound the line
+/// carried: two bounds trip output_pv's assert. A pick the aborted last iteration never
+/// searched still reads -VALUE_INFINITE, which is_loss would also call a loss: it takes
+/// its previous score and PV instead when that is a loss below the best, and stays as it
+/// was otherwise (upstream ee8891730).
+pub fn skillPickBounds(rm: *RootMove, best_score: i32) void {
+    if (rm.score == -q_value_inf) {
+        if (rm.previous_score != -q_value_inf and idIsLoss(rm.previous_score) and rm.previous_score < best_score) {
+            rm.score = rm.previous_score;
+            rm.uci_score = rm.previous_score;
+            rm.pv.copyFrom(&rm.previous_pv);
+            rm.inexact_lower = true;
+            rm.inexact_upper = false;
+        }
+    } else if (idIsLoss(rm.score) and rm.score < best_score) {
+        rm.inexact_lower = true;
+        rm.inexact_upper = false;
+    }
+}
+
+test "skillPickBounds: an unsearched pick takes its previous losing line as a lower bound" {
+    const lost = -q_value_inf + 100;
+    var rm = RootMove.init(0x0123);
+    defer rm.deinit();
+    rm.previous_score = lost;
+    rm.previous_pv.pushBack(0x0123);
+    rm.previous_pv.pushBack(0x0456);
+    rm.inexact_upper = true;
+    skillPickBounds(&rm, 0);
+    try std.testing.expectEqual(lost, rm.score);
+    try std.testing.expectEqual(lost, rm.uci_score);
+    try std.testing.expectEqual(@as(u16, 0x0456), rm.pv.at(1));
+    try std.testing.expect(rm.inexact_lower and !rm.inexact_upper);
+
+    // An unsearched pick whose previous score is no loss stays as it was.
+    var kept = RootMove.init(0x0123);
+    defer kept.deinit();
+    kept.previous_score = 50;
+    kept.inexact_upper = true;
+    skillPickBounds(&kept, 100);
+    try std.testing.expectEqual(@as(i32, -q_value_inf), kept.score);
+    try std.testing.expect(!kept.inexact_lower and kept.inexact_upper);
+
+    // A searched losing pick below the best is a lower bound, and only that.
+    var searched = RootMove.init(0x0123);
+    defer searched.deinit();
+    searched.score = lost;
+    searched.inexact_upper = true;
+    skillPickBounds(&searched, 0);
+    try std.testing.expect(searched.inexact_lower and !searched.inexact_upper);
 }
