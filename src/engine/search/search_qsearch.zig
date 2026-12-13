@@ -68,7 +68,6 @@ const q_depth_unsearched = sv.depth_unsearched;
 const q_depth_none = sv.depth_none;
 const q_bound_upper = sv.bound_upper;
 const q_bound_lower = sv.bound_lower;
-const q_mt_promotion = sv.mt_promotion;
 const q_piece_value = sv.piece_value;
 const qIsValid = sv.isValid;
 const qIsLoss = sv.isLoss;
@@ -276,9 +275,7 @@ pub fn qsearchImpl(ctx: *const QCtx, pos_ptr: *Position, ss_ptr: *SearchStack, a
 
         // Step 6. Prune.
         if (!qIsLoss(best_value)) {
-            if (!gc and @as(i32, moveTo(move)) != prev_sq and !qIsLoss(futility_base) and
-                moveTypeOf(move) != q_mt_promotion)
-            {
+            if (!gc and @as(i32, moveTo(move)) != prev_sq and !qIsLoss(futility_base)) {
                 if (move_count > 2) continue;
                 const futility_value = futility_base + q_piece_value[pos.board[moveTo(move)]];
                 if (futility_value <= alpha) {
