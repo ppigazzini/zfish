@@ -92,7 +92,7 @@ pub const checks = [_]Check{
     // `quit` inside an unbounded search must exit cleanly. Every other gate here reaches the
     // interrupted path only where the command arrives too late to do anything. Liveness +
     // legality, platform-agnostic, so it joins the portable aggregate.
-    .{ .check = "async", .step = "parity-async", .desc = "Interrupted-search invariants: a stray `stop` answers nothing, `quit` inside a search exits clean" },
+    .{ .check = "async", .step = "parity-async", .desc = "Interrupted-search invariants: a stray `stop` answers nothing, `quit` inside a search exits clean, a ponder or infinite search holds its bestmove" },
 };
 
 pub const Context = struct {

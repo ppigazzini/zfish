@@ -270,14 +270,14 @@ pub fn runAsync(gpa: std.mem.Allocator, io: Io, bin: []const u8) noreturn {
 
     // 4. A `stop` sent straight after `go infinite` still reports a line on every PV.
     //
-    // The stop races the first iteration and usually wins, and then the report falls back
-    // to each root move's PREVIOUS line, which nothing had seeded: every info line ended in
-    // a bare `pv` (upstream 7924889cb; 20 runs of 20 before the fix here). A run the
-    // iteration wins reports its own line, so this can only fail on the defect. MultiPV 3
-    // puts three root moves through the fallback rather than one.
+    // When the stop lands inside the first iteration the report falls back to each root
+    // move's PREVIOUS line, which nothing had seeded: every info line ended in a bare `pv`
+    // (upstream 7924889cb). Upstream's own test (22586d22a) makes the stop land there on any
+    // machine: at MultiPV 218 the first iteration searches every root move of Kiwipete, far
+    // longer than the stop takes to arrive, so this does not pass by losing the race.
     var e: Interactive = undefined;
     e.init(io, gpa, bin) catch fail("async: spawn failed for the immediate-stop case", .{});
-    e.send("setoption name MultiPV value 3\nposition startpos\ngo infinite\nstop\n");
+    e.send("setoption name MultiPV value 218\nposition fen " ++ kiwipete ++ "\ngo infinite\nstop\n");
     if (!e.fillUntil("\nbestmove"))
         fail("async: no bestmove after `go infinite` and an immediate `stop`", .{});
     var info_lines: usize = 0;
@@ -294,8 +294,49 @@ pub fn runAsync(gpa: std.mem.Allocator, io: Io, bin: []const u8) noreturn {
     if (!e.finish())
         fail("async: the engine did not exit cleanly after an immediate `stop`", .{});
 
-    std.debug.print("async: OK (4 of 4 invariants: a stray `stop` answers nothing and stays up -> {s}; `quit` inside an infinite search exits clean; `setoption` inside one still answers -> {s}; an immediate `stop` reports {d} info line(s), none with an empty pv)\n", .{ idle_move, wedge_move, info_lines });
+    // 5-7. A pondering or infinite search holds its bestmove until `stop` or `ponderhit`,
+    // however little there is to search: a root with no legal move (upstream 8ba621c88,
+    // tested by 22586d22a) and a mate-in-one, whose depth loop ends at its cap in
+    // milliseconds (the wait mcfish 1fcf5e23 found missing there).
+    holdsBestmove(gpa, io, bin, "stalemate, go infinite", "7k/5Q2/6K1/8/8/8/8/8 b - - 0 1", "infinite", "stop", "(none)");
+    holdsBestmove(gpa, io, bin, "stalemate, go ponder", "7k/5Q2/6K1/8/8/8/8/8 b - - 0 1", "ponder", "ponderhit", "(none)");
+    holdsBestmove(gpa, io, bin, "mate in one, go infinite", "6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1", "infinite", "stop", "a1a8");
+
+    std.debug.print("async: OK (7 of 7 invariants: a stray `stop` answers nothing and stays up -> {s}; `quit` inside an infinite search exits clean; `setoption` inside one still answers -> {s}; an immediate `stop` at MultiPV 218 reports {d} info line(s), none with an empty pv; a stalemate under `go infinite` and `go ponder` and a mate-in-one under `go infinite` hold their bestmove until released)\n", .{ idle_move, wedge_move, info_lines });
     std.process.exit(0);
+}
+
+const kiwipete = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 10";
+
+/// Assert that `go <mode>` on `fen` holds its bestmove until `release`. Two seconds after the
+/// `go`, an `isready` is answered at once, so a search still holding its move prints `readyok`
+/// first; a bestmove ahead of it is the search reporting early. A runner too slow to finish a
+/// mate-in-one in two seconds passes vacuously -- the safe direction for a wall clock.
+fn holdsBestmove(gpa: std.mem.Allocator, io: Io, bin: []const u8, label: []const u8, fen: []const u8, mode: []const u8, release: []const u8, want: []const u8) void {
+    var h: Interactive = undefined;
+    h.init(io, gpa, bin) catch fail("async: spawn failed for '{s}'", .{label});
+    var cmd: [128]u8 = undefined;
+    h.send(std.fmt.bufPrint(&cmd, "position fen {s}\ngo {s}\n", .{ fen, mode }) catch fail("async: command buffer too small for '{s}'", .{label}));
+    io.sleep(.fromSeconds(2), .awake) catch fail("async: sleep cancelled in '{s}'", .{label});
+    h.send("isready\n");
+    if (!h.fillUntil("readyok"))
+        fail("async: {s}: no readyok", .{label});
+    if (std.mem.find(u8, h.buffered(), "bestmove")) |at| {
+        if (at < h.scanned) fail("async: {s}: bestmove came before `{s}`", .{ label, release });
+    }
+    h.send(std.fmt.bufPrint(&cmd, "{s}\n", .{release}) catch fail("async: command buffer too small for '{s}'", .{label}));
+    if (!h.fillUntil("\nbestmove"))
+        fail("async: {s}: no bestmove after `{s}`", .{ label, release });
+    var bm: [8]u8 = undefined;
+    var bm_len: usize = 0;
+    var pd: [8]u8 = undefined;
+    var pd_len: usize = 0;
+    if (!firstBestmove(h.buffered(), &bm, &bm_len, &pd, &pd_len))
+        fail("async: {s}: could not parse the bestmove", .{label});
+    if (!std.mem.eql(u8, bm[0..bm_len], want))
+        fail("async: {s}: bestmove '{s}', expected '{s}'", .{ label, bm[0..bm_len], want });
+    if (!h.finish())
+        fail("async: {s}: the engine did not exit cleanly", .{label});
 }
 
 /// Report whether `move` is in the legal-move list of `position` (a "position ..." command),
