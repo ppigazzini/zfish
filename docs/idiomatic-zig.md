@@ -187,8 +187,9 @@ guaranteed memory layout — consume it with `@select`/`@reduce`, never `@bitCas
 **No portable equivalent, so declare it — and then measure whether it pays per tier.**
 `_mm512_maskz_compress_epi16` / `_epi32` and `_mm512_mask_compressstoreu_epi16`
 (`vpcompress`) have no Zig builtin and no pattern LLVM infers, so reaching them needs a
-declared intrinsic like the dot-product ones above. Three sites declare one:
-`nnue_nnz.zig`, `threats_write_avx512.zig` and `movegen_splat_avx512.zig`. Upstream uses
+declared intrinsic like the dot-product ones above. Four sites declare one:
+`nnue_nnz.zig`, `nnue_feature_write_avx512.zig`, `threats_write_avx512.zig` and
+`movegen_splat_avx512.zig`. Upstream uses
 `vpcompress` to compact its non-zero-chunk indices into a flat `u16` list on AVX-512, and
 `nnue_nnz.zig` ships **both** shapes behind `use_nnz_index_list` (`avx512vnni` AND
 `avx512vbmi2`): the index list where the compress can be paid for, the `@ctz`-popped bitset
@@ -355,8 +356,9 @@ node: the accumulator update's scratch is `undefined`, worth 4.18% of instructio
 `propagateBucket`'s 128-byte `concat` likewise, because the four activations fill every
 byte before `fc_1` reads one. At startup: `memory` hands out large-page blocks
 uninitialized, since the net parse, `resizeState`'s clear and worker construction rewrite
-them — which holds the bench's `memset` self-cost at 107.8 M instructions rather than
-424.6 M (`perf_callgrind.sh`, one tree).
+them — which held the bench's `memset` self-cost at 107.8 M instructions rather than
+424.6 M (`perf_callgrind.sh`, one tree; this figure and the scratch's were both taken at
+upstream c5aef2bf1, and the tree has moved since).
 
 The condition is `undefined` **where a producer provably writes every byte before any
 read**, and it is the proof that makes it safe rather than the pattern: the feature-
@@ -429,12 +431,12 @@ read out of the files themselves. Everything below follows from that.
 | --- | --- | --- |
 | **Raise `@setRuntimeSafety(true)` over untrusted parses.** The scope is lexical — it does not follow calls, so it goes on each function. | The `.nnue` sections (`readLeSection`, `parseFeatureTransformer`, `parseLayer`, `dstSlice`) and the Syzygy header parse (`table_load.set`, `setDtzMap`, `decode_header.setSizes`). | `signature` (bytes unchanged) |
 | **…and price it before you place it.** A check on a per-byte loop is not free. | The measurement that set this rule: the `.nnue` LEB128 decoder's per-byte loop, kept outside the safety scope because raising it there cost +22.8% of a whole `bench 16 1 5` instruction count versus +0.1% for the framing. SFNNv18 retired the codec — every section is one bounded copy now — so the whole `.nnue` parse runs checked. | `perf_counters.zig` |
-| **Prefer slices to `[*]` at every input boundary.** A many-item pointer carries no length, so neither the producer nor the consumer can check one. | `PairsData`'s file-backed fields are slices; the parse carves them with a bounded `take`. The ~260 remaining `[*]` are hot NNUE/search kernels where the pointer is the calling convention, plus the erased hook seams — none of them reads a file. | `tb-*` goldens |
+| **Prefer slices to `[*]` at every input boundary.** A many-item pointer carries no length, so neither the producer nor the consumer can check one. | `PairsData`'s file-backed fields are slices; the parse carves them with a bounded `take`. The `[*]` that remain are hot NNUE/search kernels where the pointer is the calling convention, plus the erased hook seams — none of them reads a file. | `tb-*` goldens |
 | **Validate once at load, not once per use.** | `setSizes` checks every btree child in one O(n) pass, which makes `probe.setSymLen`'s writes in-bounds by construction and leaves the probe path free of the check. | `decode_header.zig` unit tests |
 | **Check what the header could not pin, at the point of use.** | `block` and `sym` in `decompressPairs` are decoded from the payload, so the header cannot bound them; they are checked there and bail to 0. | Syzygy fuzz target |
 | **…and what the header could not pin BECAUSE THE POSITION IS NOT KNOWN AT LOAD.** | `doProbeTable`'s group walk is driven by `group_len[]`, derived from the file's piece nibbles, while `squares` comes from the position — so a corrupt table asks for a group the position never filled, and the column goes negative. Refused at the probe, which already answers that way for a table it cannot read. | `fuzz_probe.zig` |
 | **Port C's wrapping arithmetic as wrapping.** `+`/`-` trap in safe modes where upstream's `uint64_t` is defined to wrap; on corrupt input that difference is a crash, not a hardening. | The canonical-Huffman recurrence uses `+%`/`-%`; the region widths use `*|` so an absurd size stays absurd instead of wrapping into a satisfiable one. | Syzygy fuzz target |
-| **Poison uninitialized arenas in the safe modes.** | `memory.poison_uninitialized` fills large-page blocks with `0xAA` in Debug **and ReleaseSafe** — Debug alone is dead code here, because `zig build -Doptimize=Debug` SEGVs the Zig 0.16 compiler. | ReleaseSafe engine benches the anchor |
+| **Poison uninitialized arenas in the safe modes.** | `memory.poison_uninitialized` fills large-page blocks with `0xAA` in Debug **and ReleaseSafe** — Debug alone is dead code here, because `zig build -Doptimize=debug` SEGVs the compiler (0.16, 0.17.0 and 0.17.1 alike). | ReleaseSafe engine benches the anchor |
 | **Let a checking allocator own the error paths.** | `std.testing.allocator` and `checkAllAllocationFailures` (11 call sites). It earns this: the leak on every `error.CorruptTable` path in `setSizes` was found the moment a corrupt-table test existed, not by reading the code. | `test`, `parity-valgrind` |
 | **Fuzz the boundary, and assert the boundary — not the answer.** | `src/platform/syzygy/fuzz_targets.zig` asserts every region stays inside its buffer; a garbage table is *allowed* to decode to garbage. Built ReleaseSafe so a missed bound trips a check. | `zig build fuzz-tb --fuzz` |
 | **Validate a file's claim against something derived WITHOUT the file.** A parse that only checks a header against itself accepts any self-consistent lie. | `table_load.set` tests the pawnful table's leading piece against the lead colour the registry derived from the material configuration — from the filename enumeration, never from a byte of the file. Without it a flipped nibble left the leading group empty and the probe indexed the pawn geometry with a square it never wrote. | `tb-*` goldens, `fuzz_probe.zig` |
@@ -763,7 +765,7 @@ containers, and the count is toolchain-specific, so a Zig upgrade legitimately m
 Re-derive with `tools/perf_budget.sh update` and carry the measurement in the commit body.
 A skip exits **127**, never 0, so "could not measure" cannot be read as "did not regress" —
 and being local-only it carries the staleness failure mode `docs/tooling-ci.md` records
-for `tb-cursed` (local-only too, until CI began fetching its tables), so run it by hand after a
+for the gates outside `parity`, so run it by hand after a
 toolchain bump, a perf commit, **or an upstream resync** — a resync moves the node count the row is keyed against, and `perf_budget.sh`
 refuses on a node mismatch rather than comparing across two different workloads.
 
@@ -816,12 +818,14 @@ available in CI, so it never runs there.
   oversubscription).
 - The branch-miss axis is the newest — `perf_counters` collected the counter for a long
   time without printing it, so any conclusion in this tree dated before that fix saw
-  four axes, not five. It is where the **wide tiers' deficit against the oracle shows
-  up**: on identical trees zfish leads on instructions at every tier (0.961–0.979) yet
-  trails on branch misses at the AVX-512 ones (vnni512 1.154, avx512icl 1.192) while
-  sse41 and avx2 sit at 0.981/0.987, and avx2 instead carries the cache-miss outlier
-  (1.112). So the residue behind a flat cycle ratio is not one thing — it is a
-  different thing per tier.
+  four axes, not five. It is where the **wide tiers' deficit against the oracle showed
+  up** when it was measured at upstream f4bcd4040: on identical trees zfish led on
+  instructions at every tier (0.961–0.979) yet trailed on branch misses at the AVX-512
+  ones (vnni512 1.154, avx512icl 1.192) while sse41 and avx2 sat at 0.981/0.987, and
+  avx2 instead carried the cache-miss outlier (1.112). Both engines have moved since, so
+  re-take the per-tier ratios with `perf_counters` before quoting any of them. The rule
+  stands either way: the residue behind a flat cycle ratio is not one thing — it can be
+  a different thing per tier.
 - **A branch-miss ratio does not say WHY, so read it against the branch count.**
   `perf_counters` now reports retired branches and the miss rate beside the misses. More
   misses can mean the code executes more branches or predicts the same ones worse, and
@@ -850,11 +854,11 @@ available in CI, so it never runs there.
   resolves ~0.2%, per the table above); the cache model carries the same caveat, already
   noted below.
 - **Exclude startup before reading any callgrind total.** A whole-process run of
-  `bench 16 1 3000` is roughly half startup: `readLebSection` alone is ~32% of zfish's
-  instructions and `read_parameters` ~34% of the oracle's, with magic-table init and
-  `memset` behind them. A total taken that way says zfish parses the net faster than
-  C++ iostreams, which earns no Elo, and it inverted the sign of a search comparison
-  here twice in one session. Toggle collection on the search entry instead:
+  `bench 16 1 3000` carries a large share of startup — the net parse (`read_parameters`
+  on the oracle's side), magic-table init and `memset` — and the two engines parse the
+  net differently, so a total taken that way compares net loaders, which earns no Elo;
+  it inverted the sign of a search comparison here twice in one session. Toggle
+  collection on the search entry instead:
 
   ```sh
   valgrind --tool=callgrind --cache-sim=yes --collect-atstart=no \
@@ -902,7 +906,8 @@ available in CI, so it never runs there.
   alignment fix moved it. That is the largest remaining outlier in the profile.
 
   What is measured: those counts, at x86-64-avx2, on one 147 106-node workload,
-  single-threaded, on one tree. Nothing else.
+  single-threaded, on one tree, at upstream f4bcd4040. Nothing else — and both engines
+  have changed since, so re-take the counts before reasoning from them.
 
   What is **not** measured, and must not be asserted until it is:
 
