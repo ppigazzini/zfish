@@ -317,11 +317,19 @@ test "headless search: every accumulator update route is exercised" {
 
     nnue_acc.resetPathCounts();
 
-    // A middlegame position with both kings free to move, so the refresh route is reached
+    // A middlegame position with both kings free to move, so the hybrid step is reached
     // rather than merely possible. Depth 8 puts king moves well inside the tree.
     const fen = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 10";
     const r = searchFen(fen, 0, 8) orelse return error.SearchReturnedNull;
     try std.testing.expect(r.nodes > 0);
+
+    // A fourteen-piece pawn ending: below MIN_PC_COUNT_HYBRID every king move refreshes,
+    // and one whose slot sits below the top is what the backward fill exists for. Since the
+    // hybrid step took the refresh points below the top (upstream d1579d706), the
+    // middlegame search alone no longer reaches it.
+    const ending = "8/5k2/3p4/1p1Pp2p/pP2Pp1P/P4P1K/8/8 b - - 0 50";
+    const e = searchFen(ending, 0, 8) orelse return error.SearchReturnedNull;
+    try std.testing.expect(e.nodes > 0);
 
     const counts = nnue_acc.path_counts.*;
     try std.testing.expect(counts.forward > 0);
