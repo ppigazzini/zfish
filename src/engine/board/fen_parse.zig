@@ -11,6 +11,7 @@
 
 const std = @import("std");
 const board_core = @import("board_core");
+const bitboard = @import("bitboard");
 const move_do = @import("move_do");
 const state_setup = @import("state_setup");
 const legality = @import("legality");
@@ -184,8 +185,7 @@ pub fn setPosition(
 
     // 3. Castling availability
     var num_castling: i32 = 0;
-    while (cur.next()) |tok0| {
-        var token = tok0;
+    while (cur.next()) |token| {
         if (std.ascii.isWhitespace(token)) break;
         if (num_castling == 0 and token == '-') {
             cur.skipWs();
@@ -194,40 +194,33 @@ pub fn setPosition(
         num_castling += 1;
         if (num_castling > 4) return setErr("Invalid FEN. Maximum of 4 castling rights can be specified.");
 
+        // Refuse a character that names no right, quoting it as typed (upstream 8d4320f31).
+        const upper = std.ascii.toUpper(token);
+        if (upper != 'K' and upper != 'Q' and (upper < 'A' or upper > 'H'))
+            return setErrFmt("Invalid FEN. Expected castling rights. Got: {c}", .{token});
+
         const c: u8 = if (std.ascii.isLower(token)) color_black else color_white;
-        const rook = (c << 3) | rook_pt;
-        const king = (c << 3) | king_pt;
-        token = std.ascii.toUpper(token);
+        const rel_rank1 = relativeSquare(c, 0) >> 3; // rank of relative SQ_A1
 
-        var rsq: i32 = -1;
-        var ksq: i32 = -1;
-        if (token == 'K' or token == 'Q') {
-            const dir: i32 = if (token == 'K') -1 else 1;
-            var sq: i32 = relativeSquare(c, if (token == 'K') 7 else 0); // SQ_H1 : SQ_A1
-            var n: usize = 0;
-            while (n < 7) : (n += 1) {
-                const pc = pos.board[@intCast(sq)];
-                if (pc == king) {
-                    ksq = sq;
-                    break;
-                } else if (pc == rook and rsq == -1) {
-                    rsq = sq;
-                }
-                sq += dir;
-            }
-        } else if (token >= 'A' and token <= 'H') {
-            const rel_rank1 = relativeSquare(c, 0) >> 3; // rank of relative SQ_A1
-            const rsq_cand = makeSquare(token - 'A', rel_rank1);
-            if (pos.board[rsq_cand] == rook) rsq = rsq_cand;
-            // The king must stand on its first rank, files B to G, for the right to apply.
-            // Read its square rather than scanning for it (upstream 054b0daf0): the placement
-            // above already refused any count but one king a side.
-            const king_sq = kingSquare(pos, c);
-            if ((king_sq >> 3) == rel_rank1 and (king_sq & 7) >= 1 and (king_sq & 7) <= 6)
-                ksq = king_sq;
-        } else return setErrFmt("Invalid FEN. Expected castling rights. Got: {c}", .{token});
+        // The king must stand on its first rank, files B to G, for any right to apply. Read
+        // its square: the placement above already refused any count but one king a side.
+        const ksq = kingSquare(pos, c);
+        if ((ksq >> 3) != rel_rank1 or (ksq & 7) == 0 or (ksq & 7) == 7) continue;
 
-        if (ksq != -1 and rsq != -1) setCastlingRight(pos_ptr, c, @intCast(rsq));
+        // K and Q take the rook nearest their corner on the king's side of it; a file letter
+        // takes the rook on that file, if there is one.
+        var rooks = pos.by_color_bb[c] & pos.by_type_bb[rook_pt];
+        if (upper == 'K') {
+            rooks &= bitboard.between(ksq, relativeSquare(c, 7)); // SQ_H1
+        } else if (upper == 'Q') {
+            rooks &= bitboard.between(ksq, relativeSquare(c, 0)); // SQ_A1
+        } else {
+            rooks &= sqBb(makeSquare(upper - 'A', rel_rank1));
+        }
+        if (rooks != 0) {
+            const rsq: u8 = if (upper == 'K') @intCast(63 - @clz(rooks)) else @intCast(@ctz(rooks));
+            setCastlingRight(pos_ptr, c, rsq);
+        }
     }
 
     // 4. En passant square

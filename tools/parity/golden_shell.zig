@@ -166,7 +166,9 @@ const fen_error_cases = [_]FenErrorCase{
     .{ .label = "too-many-pawns  ", .fen = "8/pppppppp/p7/8/8/8/8/K6k w - - 0 1" },
     .{ .label = "too-many-pieces ", .fen = "QQQQQQQQ/QQQQQQQQ/8/8/8/8/8/K6k w - - 0 1" },
     .{ .label = "bad-side-to-move", .fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR x KQkq - 0 1" },
-    .{ .label = "bad-castling    ", .fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w XQkq - 0 1" },
+    // A lower-case token, so the quoted character tells "as typed" (upstream 8d4320f31) from
+    // the upper-cased form it replaced.
+    .{ .label = "bad-castling    ", .fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkx - 0 1" },
     .{ .label = "bad-en-passant  ", .fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq z9 0 1" },
     .{ .label = "no-kings        ", .fen = "8/8/8/8/8/8/8/8 w - - 0 1" },
     .{ .label = "short-board     ", .fen = "rnbqkbnr/pppppppp/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1" },

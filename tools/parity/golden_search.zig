@@ -360,8 +360,8 @@ pub fn buildChess960(gpa: std.mem.Allocator, io: Io, bin: []const u8) ![]u8 {
     }
 
     // --- A sloppy castling FIELD, at both settings of the option. `set` does not require the
-    // castling token to agree with the pieces: for a `Q` it walks inward from the corner and
-    // adopts the first rook it meets, so this board records a 960 geometry while the option
+    // castling token to agree with the pieces: for a `Q` it adopts the rook nearest the corner
+    // between the king and the corner, so this board records a 960 geometry while the option
     // still says standard. The castle must be decided on the ROOK'S geometry -- the rook on
     // b1 is the only thing between the king on e1 and the queen on a1, so castling exposes the
     // king and e1c1 is illegal. Gating that test on the option instead let it through, and
@@ -415,6 +415,38 @@ pub fn buildChess960(gpa: std.mem.Allocator, io: Io, bin: []const u8) ![]u8 {
             }
         }
         if (n != 2) fail("chess960: dup-castling-token: {d} of 2 Fen lines", .{n});
+    }
+
+    // --- Rights the pieces cannot back are dropped, not refused (upstream 8d4320f31's tests):
+    // a king off its back rank or on the a- or h-file, a K or Q with no rook between the king
+    // and that corner, and a file letter naming no rook. Each Fen must come back with `-`.
+    {
+        const dropped = [_]struct { chess960: bool, fen: []const u8 }{
+            .{ .chess960 = false, .fen = "4k3/8/8/8/8/8/4K3/R6R w KQ - 0 1" },
+            .{ .chess960 = false, .fen = "r6r/4k3/8/8/8/8/8/4K3 w kq - 0 1" },
+            .{ .chess960 = false, .fen = "4k3/8/8/8/8/8/8/R6K w Q - 0 1" },
+            .{ .chess960 = false, .fen = "k6r/8/8/8/8/8/8/4K3 w k - 0 1" },
+            .{ .chess960 = false, .fen = "4k3/8/8/8/8/8/7R/4K3 w K - 0 1" },
+            .{ .chess960 = false, .fen = "4k3/r7/8/8/8/8/8/4K3 w q - 0 1" },
+            .{ .chess960 = true, .fen = "4k3/8/8/8/8/8/8/4K2R w G - 0 1" },
+            .{ .chess960 = true, .fen = "r3k3/8/8/8/8/8/8/4K3 w c - 0 1" },
+        };
+        for (dropped, 0..) |c, i| {
+            const input = try gpa.print("setoption name UCI_Chess960 value {}\nposition fen {s}\nd\nquit\n", .{ c.chess960, c.fen });
+            defer gpa.free(input);
+            var cap = try runEngine(gpa, io, bin, &.{}, input);
+            defer cap.deinit(gpa);
+            var found = false;
+            var li = lines(cap.stdout);
+            while (li.next()) |raw| {
+                const line = trimCR(raw);
+                if (startsWithIgnoreCase(line, "Fen:")) {
+                    try out.print(gpa, "dropped-right {d} {s}\n", .{ i, line });
+                    found = true;
+                }
+            }
+            if (!found) fail("chess960: dropped-right {d}: no Fen line", .{i});
+        }
     }
 
     return out.toOwnedSlice(gpa);
