@@ -55,8 +55,6 @@ const moveFrom = board_core.moveFrom;
 const moveTo = board_core.moveTo;
 const pieceTypeOn = board_core.pieceTypeOn;
 
-const sq_none = board_core.sq_none;
-
 /// Upstream's NO_PIECE and SQ_A1, the two the base continuation plane is addressed by.
 const no_piece: u8 = 0;
 const sq_a1: u8 = 0;
@@ -311,8 +309,10 @@ pub fn updateAllStats(
         statsUpdate(ce, @divTrunc(bonus * 1423, 1024), capture_history_limit);
     }
 
-    if (prev_sq != @as(i32, sq_none) and
-        ss_prev.move_count == 1 + @as(i32, @intFromBool(ss_prev.tt_hit)) and
+    // No prev_sq test: the previous move is null or the root sentinel's only when ss-1
+    // never reached its move loop, so its move count is 0 and this test fails first
+    // (upstream 14708a2b0).
+    if (ss_prev.move_count == 1 + @as(i32, @intFromBool(ss_prev.tt_hit)) and
         pos.st.captured_piece == 0)
     {
         const psq: u8 = @intCast(prev_sq);
