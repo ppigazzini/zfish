@@ -23,13 +23,13 @@ repos:
       - id: trailing-whitespace
         exclude: '\.(golden|epd|nnue|patch)$'
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.2
+    rev: v0.17.6
     hooks:
       - id: ruff-check
         args: [--fix]
       - id: ruff-format
   - repo: https://github.com/astral-sh/ty-pre-commit
-    rev: v0.0.91
+    rev: v1.2.0
     hooks:
       # The hook's own entry checks the whole project (ty's cross-file
       # diagnostics make per-filename invocation wrong); tools/ is the only
