@@ -162,11 +162,11 @@ pub fn searchPosition(pos: *const position.Position, chess960: u8, depth: i32) ?
     wl.root_pos = pos.*;
     wl.root_state = pos.st.*;
     // Make a fresh root: no known pre-root history, exactly like a FEN-parsed root. Cut the
-    // `previous` chain and zero plies_from_null / repetition -- otherwise the search's
-    // repetition walk (min(rule50, plies_from_null) states back through `previous`) would run
+    // `previous` chain and zero rep_window / repetition -- otherwise the search's
+    // repetition walk (rep_window states back through `previous`) would run
     // off the truncated chain into the null root->previous and crash.
     wl.root_state.previous = null;
-    wl.root_state.plies_from_null = 0;
+    wl.root_state.rep_window = 0;
     wl.root_state.repetition = 0;
     wl.root_pos.st = &wl.root_state; // repoint at the Worker's own StateInfo
     // Pass no FEN; buildRootMoves only reads root_fen on the TB-ranking path, which is
@@ -260,7 +260,7 @@ test "headless search: startpos to a shallow depth yields a legal move + finite 
 // Stress searchPosition deterministically over diverse reached boards -- the same class
 // the fuzz target explores, but in the always-run `zig build test` gate (RF+RS), so a
 // setup regression that only bites non-startpos positions (e.g. the repetition-walk crash
-// this originally caught: a fresh root must zero plies_from_null or the walk runs off the
+// this originally caught: a fresh root must zero rep_window or the walk runs off the
 // truncated `previous` chain) fails CI without needing `--fuzz`.
 test "headless search: searchPosition over many random legal lines stays crash-free" {
     position.initRuntime();

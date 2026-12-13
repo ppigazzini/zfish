@@ -59,7 +59,9 @@ pub const StateInfo = struct {
     non_pawn_material: [2]i32,
     castling_rights: i32,
     rule50: i32,
-    plies_from_null: i32,
+    /// How far back a repetition can lie: plies since the last capture, pawn move or null
+    /// move, so min(rule50, plies since the null) kept as one field (upstream d0401bd03).
+    rep_window: i32,
     ep_square: u8,
     key: u64,
     checkers_bb: u64,

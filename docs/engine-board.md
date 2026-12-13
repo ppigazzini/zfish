@@ -97,9 +97,11 @@ contractual.
 
 `StateInfo` carries the per-ply state: the Zobrist keys (`key`, `pawn_key`,
 `material_key`, `minor_piece_key`, `non_pawn_key`), `non_pawn_material`,
-`castling_rights`, `rule50`, `plies_from_null`, `ep_square`, `checkers_bb`,
+`castling_rights`, `rule50`, `rep_window`, `ep_square`, `checkers_bb`,
 `blockers_for_king`, `pinners`, `check_squares`, `threats`, `captured_piece`,
-`repetition`, and `previous`.
+`repetition`, and `previous`. `rep_window` is how far back a repetition can lie:
+it resets wherever `rule50` does and at a null move, so the repetition walks read
+it rather than taking the min of two counters.
 
 ### The pinned footprints
 
@@ -172,7 +174,7 @@ flowchart LR
 ```
 
 `doNullMove` follows the same shape but copies the whole record, clears
-`ep_square`, resets `plies_from_null`, clears `captured_piece` (a null move
+`ep_square`, resets `rep_window`, clears `captured_piece` (a null move
 captures nothing, so a copied stale value would corrupt prior-capture detection),
 and flips the side.
 

@@ -83,7 +83,7 @@ const undoMoveAcc = search_acc.undoMoveAcc;
 
 pub fn isShuffling(pos: *const Position, ss: *const SearchStack, move: u16) bool {
     if (captureStage(pos, move) or pos.st.rule50 < 10) return false;
-    if (pos.st.plies_from_null < 6 or ss.ply < 20) return false;
+    if (pos.st.rep_window < 6 or ss.ply < 20) return false;
     const ss2: *const SearchStack = @ptrFromInt(@intFromPtr(ss) - 2 * @sizeOf(SearchStack));
     const ss4: *const SearchStack = @ptrFromInt(@intFromPtr(ss) - 4 * @sizeOf(SearchStack));
     return moveFrom(move) == moveTo(ss2.current_move) and

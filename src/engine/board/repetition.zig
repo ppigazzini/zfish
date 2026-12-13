@@ -26,7 +26,7 @@ const h2 = zobrist.h2;
 pub fn upcomingRepetition(pos: *const Position, ply: i32) bool {
     const cuckoo: [*]const u64 = &zobrist.cuckoo_tbl;
     const cuckoo_move: [*]const u16 = &zobrist.cuckoo_move_tbl;
-    const end = @min(pos.st.rule50, pos.st.plies_from_null);
+    const end = pos.st.rep_window;
     if (end < 3) return false;
 
     const original_key = pos.st.key;
@@ -75,7 +75,7 @@ pub fn isRepetition(pos: *const Position, ply: i32) bool {
 
 pub fn hasRepeated(pos: *const Position) bool {
     var stc: *const StateInfo = pos.st;
-    var end = @min(pos.st.rule50, pos.st.plies_from_null);
+    var end = pos.st.rep_window;
     while (end >= 4) : (end -= 1) {
         if (stc.repetition != 0) return true;
         stc = stc.previous.?;

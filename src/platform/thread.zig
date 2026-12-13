@@ -163,7 +163,7 @@ fn applyRootSetup(context_ptr: ?*anyopaque) void {
         // single node is searched -- and the round trip bought nothing. `setPosition`
         // recomputes a whole StateInfo (keys, checkers, blockers, pinners, check squares,
         // non-pawn material) and the very next line overwrote all of it: `setRootState` is
-        // there for the three fields a FEN cannot carry -- `previous`, `plies_from_null`
+        // there for the three fields a FEN cannot carry -- `previous`, `rep_window`
         // and `captured_piece` -- and it took the other fourteen with them. So the parse
         // produced a board the source already held, and a state that was dead before it
         // was read.

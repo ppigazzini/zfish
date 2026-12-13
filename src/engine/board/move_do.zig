@@ -81,7 +81,7 @@ pub fn doNullMove(pos_ptr: *Position, new_st_ptr: *StateInfo) void {
         pos.st.ep_square = sq_none_u8;
     }
     pos.st.key ^= zobrist.zob_side_val;
-    pos.st.plies_from_null = 0;
+    pos.st.rep_window = 0;
 
     // Clear the captured piece (upstream 782852b26): the StateInfo was copied from the previous ply
     // (incl. its capturedPiece), and a null move captures nothing, so otherwise prior_capture detection reads a stale value.
@@ -196,7 +196,7 @@ pub fn doMove(
     new_st.non_pawn_material = pos.st.non_pawn_material;
     new_st.castling_rights = pos.st.castling_rights;
     new_st.rule50 = pos.st.rule50;
-    new_st.plies_from_null = pos.st.plies_from_null;
+    new_st.rep_window = pos.st.rep_window;
     new_st.ep_square = pos.st.ep_square;
     new_st.previous = pos.st;
     // From here `pos.st` IS `new_st`, and everything below writes the NEW state --
@@ -208,7 +208,7 @@ pub fn doMove(
 
     pos.game_ply += 1;
     new_st.rule50 += 1;
-    new_st.plies_from_null += 1;
+    new_st.rep_window += 1;
 
     const us = pos.side_to_move;
     const them = us ^ 1;
@@ -262,6 +262,7 @@ pub fn doMove(
         const mat_slot: u8 = @intCast(8 + pos.piece_count[captured] - @as(i32, if (mt != mt_en_passant) 1 else 0));
         new_st.material_key ^= psq[psqIdx(captured, mat_slot)];
         new_st.rule50 = 0;
+        new_st.rep_window = 0;
     } else {
         dp.remove_sq = sq_none_u8;
     }
@@ -321,6 +322,7 @@ pub fn doMove(
         }
         new_st.pawn_key ^= psq[psqIdx(pc, from)] ^ psq[psqIdx(pc, to)];
         new_st.rule50 = 0;
+        new_st.rep_window = 0;
     } else {
         new_st.non_pawn_key[us] ^= psq[psqIdx(pc, from)] ^ psq[psqIdx(pc, to)];
         if ((pc & 7) <= bishop_pt) new_st.minor_piece_key ^= psq[psqIdx(pc, from)] ^ psq[psqIdx(pc, to)];
@@ -347,7 +349,7 @@ pub fn doMove(
     setExtraBitboards(pos_ptr);
 
     new_st.repetition = 0;
-    const end = @min(new_st.rule50, new_st.plies_from_null);
+    const end = new_st.rep_window;
     if (end >= 4) {
         var stp = new_st.previous.?.previous.?;
         var i: i32 = 4;
