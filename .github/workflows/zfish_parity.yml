@@ -33,7 +33,7 @@ jobs:
           persist-credentials: false
       - uses: mlugg/setup-zig@v2.2.1
         with:
-          version: 0.17.0
+          version: 0.17.1
       # The whole owned tree: src/, tools/, build.zig.
       - run: zig fmt --check src/ tools/ build.zig
 
@@ -107,11 +107,11 @@ jobs:
         with:
           persist-credentials: false
 
-      # Installs Zig 0.17.0 and caches the global + local Zig build cache
+      # Installs Zig 0.17.1 and caches the global + local Zig build cache
       # (use-cache defaults to true), so reruns skip recompilation.
       - uses: mlugg/setup-zig@v2.2.1
         with:
-          version: 0.17.0
+          version: 0.17.1
 
       # Cache the downloaded NNUE network (~50 MB) keyed on the net name the Zig
       # binary actually loads -- the `default_eval_file_name` constant in
@@ -260,7 +260,7 @@ jobs:
 
       - uses: mlugg/setup-zig@v2.2.1
         with:
-          version: 0.17.0
+          version: 0.17.1
 
       # `zig build test` builds the engine, which loads the net, and drives the Syzygy
       # gates' fixtures; cache both exactly as the parity job does or every run refetches.
@@ -294,7 +294,7 @@ jobs:
 
   # NON-BLOCKING Zig-master compatibility monitor.
   #
-  # zfish targets Zig 0.17.0 (every gate above). This lane additionally builds and runs
+  # zfish targets Zig 0.17.1 (every gate above). This lane additionally builds and runs
   # the full parity suite under an AUDITED Zig master snapshot, so a language / std /
   # build-system change on Zig's road to 0.18 surfaces here as an early warning instead
   # of ambushing the next toolchain bump. `continue-on-error: true` makes it INFORMATIONAL:
@@ -367,7 +367,7 @@ jobs:
           persist-credentials: false
       - uses: mlugg/setup-zig@v2.2.1
         with:
-          version: 0.17.0
+          version: 0.17.1
 
       - name: Cache NNUE network
         uses: actions/cache@v6.1.0
@@ -428,7 +428,7 @@ jobs:
           persist-credentials: false
       - uses: mlugg/setup-zig@v2.2.1
         with:
-          version: 0.17.0
+          version: 0.17.1
       - name: Cache NNUE network
         uses: actions/cache@v6.1.0
         with:
@@ -455,7 +455,7 @@ jobs:
             runner: windows-11-arm
             os: windows
             arch: armv8-dotprod
-            # The native aarch64-windows Zig, like every other lane: the x86_64 Zig 0.17.0 run
+            # The native aarch64-windows Zig, like every other lane: the x86_64 Zig 0.17.1 run
             # under Windows-on-ARM x64 emulation hung in `zig build net` until the job timeout.
           - name: macOS aarch64 parity
             runner: macos-26
@@ -470,10 +470,10 @@ jobs:
         with:
           persist-credentials: false
 
-      # setup-zig installs the host-native Zig 0.17.0 (+cache) on every runner.
+      # setup-zig installs the host-native Zig 0.17.1 (+cache) on every runner.
       - uses: mlugg/setup-zig@v2.2.1
         with:
-          version: 0.17.0
+          version: 0.17.1
 
       - name: Cache NNUE network
         uses: actions/cache@v6.1.0
@@ -512,7 +512,7 @@ jobs:
           persist-credentials: false
       - uses: mlugg/setup-zig@v2.2.1
         with:
-          version: 0.17.0
+          version: 0.17.1
       - name: Install valgrind
         run: |
           # `apt-get update` is the fragile step here, not valgrind. On 2026-08-19 it retried

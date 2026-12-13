@@ -98,12 +98,12 @@ pub fn build(b: *std.Build) void {
     // 3,922,860,311 instructions, -3.51%, which is 22% of the whole instruction gap against
     // upstream -- from a flag, not code.
     //
-    // Default ON for Linux, OFF elsewhere, because the Zig toolchain (0.16, and still 0.17.0)
+    // Default ON for Linux, OFF elsewhere, because the Zig toolchain (0.16, 0.17.0, and still 0.17.1)
     // cannot link it on the other owned targets -- not a zfish limit, and not fixable from here:
     //   -Dos=macos            "LTO requires using LLD", and forcing use_lld then gives
     //                         "using LLD to link macho files is unsupported". Both paths refuse.
     //   -Dos=windows          mingw long-double math is unresolved under LTO (frexpl, atanl,
-    //                         copysignl, __isnanl ...), 54 undefined symbols under 0.17.0.
+    //                         copysignl, __isnanl ...), 54 undefined symbols under 0.17.0 and 0.17.1.
     // Linux is where every gate and the CI parity lane run, so it gets the win; the
     // cross-targets keep linking. -Dlto=false/true overrides either way.
     const lto_default = os_choice == .linux;

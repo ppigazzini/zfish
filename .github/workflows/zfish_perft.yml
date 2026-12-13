@@ -58,7 +58,7 @@ jobs:
 
       - uses: mlugg/setup-zig@v2.2.1
         with:
-          version: 0.17.0
+          version: 0.17.1
 
       # Perft never evaluates -- but the engine loads the net at STARTUP and terminates with
       # an ERROR block if it is missing, printing no count at all. So this lane needs the net

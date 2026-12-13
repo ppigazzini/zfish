@@ -98,7 +98,7 @@ Cross-compile before committing anything under `src/platform/`, `std.Io`, or sta
 
 **Any edit to `build.zig` or `build/` re-opens the Zig-master lane** — build it under the
 pinned snapshot before committing, the same way a platform edit forces a cross-compile.
-0.17.0 is the primary target and the compiler you are running, so a master-only API break
+0.17.1 is the primary target and the compiler you are running, so a master-only API break
 lands green locally. It is a CONFIGURE error, so it takes down every step of that lane at
 once and names a file you did not edit. `build/config.zig` owns every version shim and
 `zig build build-version-lint` refuses a bypass; the spellings are in

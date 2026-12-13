@@ -66,7 +66,7 @@ first had reported clean.
 
 | Reference | Use |
 |---|---|
-| [Zig language reference](https://ziglang.org/documentation/0.17.0/) | `comptime`, `@Vector`, `@splat`, builtins, and the semantics the hot path relies on. |
+| [Zig language reference](https://ziglang.org/documentation/0.17.1/) | `comptime`, `@Vector`, `@splat`, builtins, and the semantics the hot path relies on. |
 | [Zig build system](https://ziglang.org/learn/build-system/) | Modules, `addImport`, per-module tests — the artefact `build.zig` is. See [architecture.md](architecture.md). |
 | [Zig standard library source](https://github.com/ziglang/zig/tree/master/lib/std) | The authority when an API differs across supported versions. Read the std source, not a changelog. |
 | [Ghostty — useful Zig patterns](https://mitchellh.com/writing/ghostty-and-useful-zig-patterns) | Comptime interfaces for platform/arch dispatch, and the caveat that CI must build every option or a configuration rots. |

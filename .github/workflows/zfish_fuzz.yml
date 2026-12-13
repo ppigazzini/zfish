@@ -39,7 +39,7 @@ jobs:
 
       - uses: mlugg/setup-zig@v2.2.1
         with:
-          version: 0.17.0
+          version: 0.17.1
 
       # The fuzz targets call position.initRuntime() which needs the NNUE net on
       # disk (same cache key as the parity workflow -- a Zig-only net bump busts it).
@@ -138,7 +138,7 @@ jobs:
 
       - uses: mlugg/setup-zig@v2.2.1
         with:
-          version: 0.17.0
+          version: 0.17.1
 
       - name: Cache NNUE network
         uses: actions/cache@v6.1.0

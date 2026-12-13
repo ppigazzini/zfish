@@ -15,7 +15,7 @@ build script is also the only place the ISA tier, the target OS, and the
 `build_options` feature flags are chosen; the engine reads them at comptime (see
 [idiomatic-zig.md](idiomatic-zig.md)).
 
-Zig 0.17.0 is the required toolchain. No C++ is vendored or compiled.
+Zig 0.17.1 is the required toolchain. No C++ is vendored or compiled.
 
 ### Options
 
@@ -766,6 +766,10 @@ core-pinned, instructions against `0.16.0`:
 | --- | --- | --- | --- | --- |
 | `0.17.0-dev.1417+20befa4e6` snapshot | +16.8% | +23.6% | +10.4% (avx512) | **+6117%** — `evaluateBucketRaw` lost its vector lowering to scalar `shld`/`shrd` |
 | `0.17.0` release, `bench 16 1 13` | +0.58% | −0.72% | −1.55% | not measured |
+
+`0.17.1` against `0.17.0`, the same way over an identical 1,210,779-node tree, reads 1.000
+at sse41, avx2 and avx512icl: the patch release emits different bytes and retires the same
+work.
 
 The release's sse41 loss sits in the NNUE path (`networkTransform`, `propagateBucket`,
 `applyCombined` each about +2% in callgrind at the same tier) and is register allocation —

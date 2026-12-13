@@ -177,8 +177,8 @@ pub fn alignedLargePagesAlloc(alloc_size: usize) ?*anyopaque {
         // rather than riding whatever the heap happens to hold.
         //
         // ReleaseSafe is in that set deliberately, and it is the half that runs: a
-        // Debug build of the exe SEGVs the Zig compiler itself (deterministic on 0.16 and
-        // 0.17.0, `zig build -Doptimize=debug` -> "process terminated with signal SEGV"), so
+        // Debug build of the exe SEGVs the Zig compiler itself (deterministic on 0.16,
+        // 0.17.0 and 0.17.1, `zig build -Doptimize=debug` -> "process terminated with signal SEGV"), so
         // a Debug-only poison could never execute in the engine at all. ReleaseSafe is
         // what `zig build test -Doptimize=safe` and `zig build fuzz` build, so
         // gating on `builtin.mode` rather than on Debug alone is what makes the audit

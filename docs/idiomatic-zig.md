@@ -548,7 +548,7 @@ representation nobody promised.
 
 ## Write cross-version Zig with one owner per spelling
 
-zfish builds on Zig **0.17.0**, the required toolchain, and a non-blocking CI lane builds
+zfish builds on Zig **0.17.1**, the required toolchain, and a non-blocking CI lane builds
 it under a pinned Zig master snapshot so a future break surfaces early instead of at the
 next toolchain bump. Where the two compilers could disagree, the spelling lives in one
 place and everything else calls it.
