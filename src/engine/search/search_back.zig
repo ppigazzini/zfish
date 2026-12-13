@@ -28,8 +28,6 @@ const statsUpdate = search_common.statsUpdate;
 const main_history_limit = search_common.main_history_limit;
 const pawn_history_limit = search_common.pawn_history_limit;
 const capture_history_limit = search_common.capture_history_limit;
-const captVal = search_common.captVal;
-const captEntry = search_common.captEntry;
 const history_mod = @import("history");
 pub const updateContinuationHistories = history_mod.updateContinuationHistories;
 pub const updateAllStats = history_mod.updateAllStats;
@@ -185,7 +183,7 @@ pub inline fn runBack(nd: anytype) i32 {
             var lmr_depth = new_depth - @divTrunc(r, 1024);
             if (capture or gc) {
                 const captured = nd.pos.board[to];
-                const capt_hist = captVal(nd.w, moved_piece, to, search_acc.toAttacked(nd.pos, to), captured & 7);
+                const capt_hist: i32 = search_acc.captureEntry(nd.w, nd.pos, move).*;
                 if (!gc and lmr_depth < 8) {
                     const fv = search.captureFutilityValue(nd.ss.static_eval, lmr_depth, q_piece_value[captured], capt_hist);
                     if (fv <= alpha) continue;
@@ -267,7 +265,7 @@ pub inline fn runBack(nd: anytype) i32 {
             if (nd.tt_capture) r += 1057;
 
             if (capture)
-                nd.ss.stat_score = search.captureStatScore(q_piece_value[nd.pos.st.captured_piece], captVal(nd.w, moved_piece, to, nd.ss.capture_to_attacked, nd.pos.st.captured_piece & 7))
+                nd.ss.stat_score = search.captureStatScore(q_piece_value[nd.pos.st.captured_piece], nd.ss.capture_entry.?.*)
             else
                 nd.ss.stat_score = search.quietStatScore(nd.w.main_history[@as(usize, nd.us) * hist_uint16 + move], contVal(cont_hist[0], moved_piece, to), contVal(cont_hist[1], moved_piece, to));
 
@@ -390,8 +388,7 @@ pub inline fn runBack(nd: anytype) i32 {
         }
     } else if (nd.prev_sq != @as(i32, sq_none)) {
         std.debug.assert(nd.prior_capture);
-        const psq: u8 = @intCast(nd.prev_sq);
-        statsUpdate(captEntry(nd.w, nd.pos.board[psq], psq, nd.ss1.capture_to_attacked, nd.pos.st.captured_piece & 7), 847, capture_history_limit);
+        statsUpdate(nd.ss1.capture_entry.?, 847, capture_history_limit);
     }
 
     if (nd.pv_node) best_value = @min(best_value, nd.max_value);

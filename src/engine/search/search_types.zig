@@ -15,6 +15,9 @@ pub const SearchStack = struct {
     pv: ?*root_move.PVMoves,
     continuation_history: ?*worker_histories.PieceToHistory,
     continuation_correction_history: ?*worker_histories.PieceToHistory,
+    // The capture-history entry of the capture made from this ply, keyed before the move
+    // (upstream a37ad9c85). Stale after a quiet, which no reader reaches.
+    capture_entry: ?*i16,
     ply: i32,
     current_move: u16,
     excluded_move: u16,
@@ -25,9 +28,6 @@ pub const SearchStack = struct {
     tt_pv: bool,
     tt_hit: bool,
     follow_pv: bool,
-    // Whether the move made from this ply captured on a square the other side attacked
-    // (upstream eb0403f1d); the capture history's third index.
-    capture_to_attacked: bool,
     cutoff_cnt: i32,
     reduction: i32,
     // Count the null-move fail-highs this ply has already produced under the current

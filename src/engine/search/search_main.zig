@@ -344,7 +344,6 @@ pub fn searchImpl(ctx: *const QCtx, pos_ptr: *Position, ss_ptr: *SearchStack, al
             // stack move as null (65), and set the all-NO_PIECE
             // continuation-history pointer.
             doNullMove(pos_ptr, &st);
-            ss.capture_to_attacked = false;
             ss.current_move = 65;
             setContHistBasePlane(ctx.worker, ss_ptr);
             const null_value = -searchImpl(ctx, pos_ptr, ssAdd(ss, 1), -beta, -beta + 1, depth - r, false, .non_pv);

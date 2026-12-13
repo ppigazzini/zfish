@@ -10,7 +10,7 @@ const worker_histories = @import("worker_histories");
 const position_types = @import("position_types");
 const board_core = @import("board_core");
 
-const WorkerHistories = worker_histories.WorkerHistories;
+pub const WorkerHistories = worker_histories.WorkerHistories;
 const Position = position_types.Position;
 const moveTo = board_core.moveTo;
 const moveTypeOf = board_core.moveTypeOf;

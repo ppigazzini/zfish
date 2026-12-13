@@ -105,12 +105,14 @@ pub inline fn doMoveAcc(ctx: *const QCtx, pos_ptr: *Position, move: u16, st_ptr:
         @prefetch(&ss_back3.continuation_correction_history.?[cc_index], .{ .rw = .read, .locality = 3, .cache = .data });
         @prefetch(&ss_back5.continuation_correction_history.?[cc_index], .{ .rw = .read, .locality = 3, .cache = .data });
     }
+    // Key the capture history here, before the move, and keep the entry for the later
+    // updates (upstream a37ad9c85). A quiet leaves it stale: nothing reads it then.
+    if (capture) ss.capture_entry = captureEntry(search_common.workerHistories(ctx.worker), pos, move);
     // Relaxed load-then-store, as upstream's RelaxedAtomic operator++ does (misc.h:378): the
     // main thread sums this counter across workers while they increment it. A plain access there
     // is a data race, and relaxed is what forbids the compiler tearing or rematerialising it --
     // NOT an atomic read-modify-write, which would put a lock-prefixed op on the hottest counter
     // in the engine.
-    ss.capture_to_attacked = capture and toAttacked(pos, moveTo(move));
     @atomicStore(u64, ctx.nodes, @atomicLoad(u64, ctx.nodes, .monotonic) +% 1, .monotonic);
     const out = nnue_acc.stackPush(ctx.acc_stack, pos_ptr);
     // The real search make: pass a PrefetchBank so doMove issues the correction and
@@ -127,6 +129,16 @@ pub inline fn doMoveAcc(ctx: *const QCtx, pos_ptr: *Position, move: u16, st_ptr:
 /// Answer whether the side not to move attacks `to` -- the capture history's third index.
 pub inline fn toAttacked(pos: *const Position, to: u8) bool {
     return movegen.threatsBy(pos, board_core.all_pieces) & (@as(u64, 1) << @intCast(to)) != 0;
+}
+
+/// Find a move's capture-history entry on the position BEFORE it -- upstream's
+/// capture_entry (a37ad9c85): the moved piece, the destination, whether the other side
+/// attacks it, and what stands there. After the move an en passant capture would read a
+/// captured pawn and a capture-promotion the promoted piece, entries move ordering never
+/// reads, so every reader keys it here.
+pub inline fn captureEntry(w: *search_common.WorkerHistories, pos: *const Position, move: u16) *i16 {
+    const to = moveTo(move);
+    return search_common.captEntry(w, pos.board[moveFrom(move)], to, toAttacked(pos, to), pos.board[to] & 7);
 }
 
 /// Run the undo-move step: unmake the move, then drop the accumulator slot.
