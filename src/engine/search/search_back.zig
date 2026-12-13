@@ -249,29 +249,34 @@ pub inline fn runBack(nd: anytype) i32 {
         doMoveAcc(nd.ctx, nd.pos_ptr, move, st, @intFromBool(gc), capture, nd.ss_ptr);
         new_depth += extension;
 
-        if (nd.ss.tt_pv)
-            r -= search.lmrTtpvReduction(nd.pv_node, qIsValid(nd.tt_value) and nd.tt_value > alpha, nd.tt_depth >= depth, nd.cut_node);
-        r += 696;
-        r -= move_count * 70;
-        r -= search.lmrCorrReduction(nd.correction_value);
-        if (nd.cut_node) r += 4267 + 1031 * @as(i32, @intFromBool(nd.tt_move == 0));
-        if (ssAdd(nd.ss, 1).cutoff_cnt > 1) {
-            r += 257 + 1061 * @as(i32, @intFromBool(ssAdd(nd.ss, 1).cutoff_cnt > 2)) + 1154 * @as(i32, @intFromBool(nd.all_node));
-        } else if (move == nd.tt_move) {
-            r -= 1909; // upstream 924d29d3c: simplify the first-picked-move (ttMove) reduction
+        // Step 18. Compute the LMR adjustments -- except at a non-PV depth 1, where no reduced
+        // search runs and the full-depth one lands in qsearch whatever r is, and no qsearch
+        // child reads stat_score (upstream 39a2bc72f).
+        if (nd.pv_node or depth > 1) {
+            if (nd.ss.tt_pv)
+                r -= search.lmrTtpvReduction(nd.pv_node, qIsValid(nd.tt_value) and nd.tt_value > alpha, nd.tt_depth >= depth, nd.cut_node);
+            r += 696;
+            r -= move_count * 70;
+            r -= search.lmrCorrReduction(nd.correction_value);
+            if (nd.cut_node) r += 4267 + 1031 * @as(i32, @intFromBool(nd.tt_move == 0));
+            if (ssAdd(nd.ss, 1).cutoff_cnt > 1) {
+                r += 257 + 1061 * @as(i32, @intFromBool(ssAdd(nd.ss, 1).cutoff_cnt > 2)) + 1154 * @as(i32, @intFromBool(nd.all_node));
+            } else if (move == nd.tt_move) {
+                r -= 1909; // upstream 924d29d3c: simplify the first-picked-move (ttMove) reduction
+            }
+            if (nd.tt_capture) r += 1057;
+
+            if (capture)
+                nd.ss.stat_score = search.captureStatScore(q_piece_value[nd.pos.st.captured_piece], captVal(nd.w, moved_piece, to, nd.ss.capture_to_attacked, nd.pos.st.captured_piece & 7))
+            else
+                nd.ss.stat_score = search.quietStatScore(nd.w.main_history[@as(usize, nd.us) * hist_uint16 + move], contVal(cont_hist[0], moved_piece, to), contVal(cont_hist[1], moved_piece, to));
+
+            r -= search.lmrStatScoreReduction(nd.ss.stat_score);
+            if (!capture and !qIsDecisive(alpha)) r += search.lmrLooseAlphaReduction(alpha, nd.eval);
+            if (nd.all_node) r += search.lmrAllNodeScale(r, depth);
+            // When seeking a mate, reduce non-checking moves more and checking moves less.
+            if (nd.seek_mate and r > 0) r += @divTrunc(if (gc) -r else r, 4);
         }
-        if (nd.tt_capture) r += 1057;
-
-        if (capture)
-            nd.ss.stat_score = search.captureStatScore(q_piece_value[nd.pos.st.captured_piece], captVal(nd.w, moved_piece, to, nd.ss.capture_to_attacked, nd.pos.st.captured_piece & 7))
-        else
-            nd.ss.stat_score = search.quietStatScore(nd.w.main_history[@as(usize, nd.us) * hist_uint16 + move], contVal(cont_hist[0], moved_piece, to), contVal(cont_hist[1], moved_piece, to));
-
-        r -= search.lmrStatScoreReduction(nd.ss.stat_score);
-        if (!capture and !qIsDecisive(alpha)) r += search.lmrLooseAlphaReduction(alpha, nd.eval);
-        if (nd.all_node) r += search.lmrAllNodeScale(r, depth);
-        // When seeking a mate, reduce non-checking moves more and checking moves less.
-        if (nd.seek_mate and r > 0) r += @divTrunc(if (gc) -r else r, 4);
 
         // Step 18/19. Run the LMR + full-depth search.
         if (depth >= 2 and move_count > 1) {
