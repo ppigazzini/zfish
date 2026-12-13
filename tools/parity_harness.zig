@@ -37,7 +37,7 @@ const stripCR = run.stripCR;
 const fail = run.fail;
 const printDiff = parity.structured_diff.printDiff;
 
-const Check = enum { @"output-golden", @"driver-golden", @"search-parity", @"search-modes", @"fen-errors", perft, eval, misc, @"export-net", nodestime, @"uci-options", mate, chess960, @"bench-matrix", @"tb-init", @"tb-wdl", @"tb-dtz", @"tb-root", @"tb-search", @"tb-cursed" };
+const Check = enum { @"output-golden", @"driver-golden", @"search-parity", @"search-modes", @"fen-errors", perft, eval, misc, nodestime, @"uci-options", mate, chess960, @"bench-matrix", @"tb-init", @"tb-wdl", @"tb-dtz", @"tb-root", @"tb-search", @"tb-cursed" };
 
 /// net-missing: exercise the ONLY gate that runs the installed binary from a cwd the build
 /// does not pin. Every other gate sets cwd to resources/ (build.zig `run.setCwd(b.path("resources"))`),
@@ -184,7 +184,6 @@ fn fallibleMain(init: std.process.Init) !void {
         .perft => try parity.golden_search.buildPerft(gpa, io, bin),
         .eval => try parity.golden_search.buildEval(gpa, io, bin),
         .misc => try parity.golden_shell.buildMisc(gpa, io, bin),
-        .@"export-net" => try parity.golden_shell.buildExportNet(gpa, io, bin),
         .nodestime => try parity.golden_nodestime.buildNodestime(gpa, io, bin),
         .@"uci-options" => try parity.golden_shell.buildUciOptions(gpa, io, bin),
         .mate => try parity.golden_search.buildMate(gpa, io, bin),

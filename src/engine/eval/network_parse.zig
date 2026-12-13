@@ -148,8 +148,9 @@ fn readLayerStackTable(bytes: []const u8, offset: *usize, table: *LayerStackTabl
     return true;
 }
 
-/// Write the table back in the order readLayerStackTable reads it.
-pub fn appendLayerStackTable(out: *std.ArrayList(u8), a: std.mem.Allocator, table: *const LayerStackTable) !void {
+/// Serialize a table in the order readLayerStackTable reads it: the fixture the tests below
+/// build their blobs from, since the net writer went with upstream's (5266764b1).
+fn appendLayerStackTable(out: *std.ArrayList(u8), a: std.mem.Allocator, table: *const LayerStackTable) !void {
     var word: [4]u8 = undefined;
     for ([_]u32{ nnue_hash.layer_stack_table_hash, raw_layer_stacks, @intCast(table.stored) }) |v| {
         writeU32LeInto(&word, v);
@@ -214,7 +215,7 @@ fn loadLayer(bucket: usize, blob: []const u8) usize {
             reportFailedAllocation(wb);
         // Report a malformed net as 0 consumed; readLayer already treats that as a reject.
         // fc_1/fc_2 (idx > 0) read paired-activation output on the pair tier, so their
-        // weights take the extra input interleave (serializeLayer inverts the same flag).
+        // weights take the extra input interleave.
         const used = nnue_parse.parseLayer(
             blob[pos..],
             bdst[0..bb],

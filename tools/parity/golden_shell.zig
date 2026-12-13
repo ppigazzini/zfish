@@ -1,6 +1,6 @@
 //! Build the goldens that pin what the SHELL prints: the bench info lines, the driver's
 //! emit callbacks, a completed bestmove per search mode, the FEN refusals, `d`/`flip`, the
-//! `uci` option list, and the `export_net` serializer.
+//! `uci` option list.
 //!
 //! Each builder returns an owned fingerprint the root diffs against a committed golden; none
 //! of them decides pass or fail. A gate that pins a stream should PIN it -- `buildUciOptions`
@@ -286,42 +286,5 @@ pub fn buildUciOptions(gpa: std.mem.Allocator, io: Io, bin: []const u8) ![]u8 {
         }
     }
     if (n == 0) fail("uci-options: no 'option name' lines (uci handshake changed / wrong stream?)", .{});
-    return out.toOwnedSlice(gpa);
-}
-
-/// Hash with FNV-1a 64-bit -- a dependency-free content hash for the ~90 MB exported net (shipping
-/// the net as a golden would be absurd; a 64-bit hash + exact length pins any change).
-fn fnv1a64(data: []const u8) u64 {
-    var h: u64 = 0xcbf29ce484222325;
-    for (data) |b| {
-        h ^= b;
-        h *%= 0x100000001b3;
-    }
-    return h;
-}
-
-/// export-net: fingerprint (length + FNV-1a) the net produced by `export_net`. Require the
-/// serializer (nnue_parse.serializeFeatureTransformer/serializeLayer, i.e. Stockfish's
-/// write_parameters) to reproduce the canonical .nnue byte-for-byte -- upstream's
-/// export round-trips to the input net exactly, so this gate is a differential-vs-upstream
-/// check authored against the pristine oracle (see tools/upstream_parity.sh): a matching
-/// hash means zfish's export == upstream's export == the distributed net. `export_net` is
-/// synchronous (it runs to completion in the command handler, no async search), so the
-/// feed-all-then-quit runEngine path is safe here. Write a temp net in cwd (resources/), hash
-/// it, and remove it.
-pub fn buildExportNet(gpa: std.mem.Allocator, io: Io, bin: []const u8) ![]u8 {
-    const tmp = "parity_export.tmp.nnue";
-    var cap = try runEngine(gpa, io, bin, &.{}, "export_net " ++ tmp ++ "\nquit\n");
-    cap.deinit(gpa);
-
-    const bytes = Io.Dir.cwd().readFileAlloc(io, tmp, gpa, .unlimited) catch
-        fail("export-net: engine wrote no {s} (export_net failed / panicked?)", .{tmp});
-    defer gpa.free(bytes);
-    Io.Dir.cwd().deleteFile(io, tmp) catch {};
-    if (bytes.len == 0) fail("export-net: exported net is empty (export_net failed?)", .{});
-
-    var out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(gpa);
-    try out.print(gpa, "export_net len={d} fnv1a={x:0>16}\n", .{ bytes.len, fnv1a64(bytes) });
     return out.toOwnedSlice(gpa);
 }

@@ -291,7 +291,7 @@ pub fn setPositionEngineAs(
 
 /// Apply setoption only when idle: stop any running search, wait for it, set into the
 /// OptionsModel, and run the on-change callback (relaying string/spin/check values) --
-/// upstream's apply_idle (a14e8ec4d), which export_net goes through too.
+/// upstream's apply_idle (a14e8ec4d). export_net went through it too until 5266764b1.
 ///
 /// Waiting without stopping is a deadlock whenever the running search never ends on its own:
 /// the main worker spins on `!stop and (ponder or infinite)` (search_id.ssShouldBusywait) and

@@ -1,12 +1,12 @@
 // Manage the engine NNUE network lifecycle.
 //
-// Provide the network verify / load / save operations, split out of engine.zig. Funnel
+// Provide the network verify / load / export operations, split out of engine.zig. Funnel
 // goEngine, perftEngine, and the eval trace through the shared NNUE-load path
 // (verifyNetwork), so extracting them into a leaf breaks that cross-cluster coupling --
 // the trace cluster can then move out without reaching back into the engine core.
 // Depend only on the network / option / uci_output modules + engine_object (for the
 // engine-handle adapter, duplicated here); no import of engine, so no cycle. engine.zig
-// re-exports the three (saveNetworkEngine is external port surface) and aliases
+// re-exports the three (exportNetEngine is external port surface) and aliases
 // printInfoString for its option-apply code.
 
 const std = @import("std");
@@ -125,17 +125,10 @@ pub fn loadNetworkEngine(engine_ptr: *engine_object.EngineObject, evalfile_path:
     thread_port.ensureNetworkReplicated(threads);
 }
 
-/// Report the outcome, as upstream does: `sync_cout << (saved ? "Network saved
-/// successfully to " + name : "Failed to export a net")` (nnue/network.cpp:133). save()
-/// already builds exactly that message -- the result was simply discarded with `_ =`, so
-/// `export_net` completed silently AND leaked the message allocMessage had built. Print it
-/// as a plain line (upstream does not prefix it with `info string`).
-pub fn saveNetworkEngine(filename_opt: ?[]const u8) void {
-    const result = network_port.save(filename_opt);
-    if (result.message) |message| {
-        defer std.heap.c_allocator.free(message);
-        uci_output.printLine(message);
-    }
+/// Answer `export_net` with upstream's line for a build that embeds no net, as a plain line
+/// (upstream does not prefix it with `info string`).
+pub fn exportNetEngine(filename_opt: ?[]const u8) void {
+    uci_output.printLine(network_port.exportEmbedded(filename_opt));
 }
 
 test {

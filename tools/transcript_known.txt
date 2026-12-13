@@ -46,3 +46,10 @@ EXPIRING	^> info string Network replica [0-9]+: Local memory\.$
 # text would be a lie. PERMANENT: there is no future in which this retires, because the
 # divergence is the port being honest about itself.
 PERMANENT	^[<>] (Compiled by|Compilation architecture|Compilation settings|Compiler __VERSION__ macro) +:
+# Upstream's `export_net` writes the net embedded in its binary (5266764b1), and the oracle is
+# a default build, which embeds one. zfish embeds none -- network.zig's loadInternal reads a
+# one-byte stub, upstream's NNUE_EMBEDDING_OFF blob -- so it answers with that build's line
+# and writes nothing. Each side pins its own line, so a changed reply on either still shows.
+# PERMANENT: this is upstream's reply for the build zfish is, not a gap in it.
+PERMANENT	^< Network saved successfully to nn-[0-9a-f]{12}\.nnue$
+PERMANENT	^> No embedded network to export$

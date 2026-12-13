@@ -49,7 +49,6 @@ GATES=(
     "chess960:chess960"
     "nodestime:nodestime"
     "uci-options:uci_options"
-    "export-net:export_net"
     "bench-matrix:bench_matrix"
     "mt-sanity:mt_sanity"
     "tb-init:tb_init"

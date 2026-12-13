@@ -211,13 +211,10 @@ pub fn dispatchCommand(engine: *engine_object.EngineObject, input: []const u8) D
             return .{ .should_quit = 0 };
         },
         .export_net => {
+            // No apply_idle since upstream 5266764b1: writing the embedded bytes touches no
+            // network replica, so a running search goes on.
             const filename = trimAsciiWhitespace(args);
-            // Export only when idle, as setoption applies (upstream a14e8ec4d).
-            engine_mod.stopEngine(engine);
-            engine_mod.waitForSearchFinishedEngine(engine);
-            engine_mod.saveNetworkEngine(
-                if (filename.len != 0) filename else null,
-            );
+            engine_mod.exportNetEngine(if (filename.len != 0) filename else null);
             return .{ .should_quit = 0 };
         },
         .help => {

@@ -102,7 +102,7 @@ token into a `CommandKind`, and hands the rest to the engine face:
 | `d` | print the board visualization |
 | `eval` | print the eval trace |
 | `compiler` | print the compiler info |
-| `export_net` | save the network, optionally to a named file |
+| `export_net` | write the embedded network, optionally to a named file; zfish embeds none and says `No embedded network to export` |
 | `help` / `--help` / `license` / `--license` | print the help text |
 
 Anything else prints an unknown-command line. `go` builds a `LimitsType`
@@ -194,8 +194,8 @@ dispatches:
 thread is a deadlock whenever that search is unbounded: the main worker spins on `!stop and
 (ponder or infinite)` (`search_id.ssShouldBusywait`) and the only thread that can set `stop`
 is the one already blocked in the wait, so neither `stop` nor `quit` is read again. Upstream
-closed that wedge in a14e8ec4d by stopping first, for `setoption` and `export_net` alike, and
-zfish does the same. It stops a **bounded** search too: `go` is asynchronous, so a piped
+closed that wedge in a14e8ec4d by stopping first, for `setoption` and, until 5266764b1 made it
+touch no network, `export_net`; zfish does the same. It stops a **bounded** search too: `go` is asynchronous, so a piped
 `setoption` behind a `go depth N` ends that search wherever it has reached. A script that
 means "after this search" waits for its `bestmove` or sends `ucinewgame`, which waits without
 stopping — `driver-golden`'s battery does exactly that before it drops to one PV line. An

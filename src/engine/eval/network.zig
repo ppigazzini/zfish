@@ -59,11 +59,6 @@ pub const ByteView = struct {
     len: usize,
 };
 
-pub const SaveResult = struct {
-    saved: u8,
-    message: ?[]u8,
-};
-
 pub const VerifyResult = struct {
     should_exit: u8,
     message: ?[]u8,
@@ -112,37 +107,13 @@ pub fn load(root_directory: []const u8, requested_path: []const u8) void {
     }
 }
 
-/// Export the loaded net. `filename` is null when the `export_net` command carried no
-/// argument, which is the only case where the default name may be substituted.
-pub fn save(filename: ?[]const u8) SaveResult {
-    const default_name = default_eval_file_name;
-    const current_name = nnCurrent();
-
-    var actual_filename: []const u8 = undefined;
-    if (filename) |given| {
-        actual_filename = given;
-    } else {
-        if (!std.mem.eql(u8, current_name, default_name)) {
-            return .{
-                .saved = 0,
-                .message = allocMessage(
-                    "Failed to export a net. A non-embedded net can only be saved if the filename is specified",
-                    .{},
-                ),
-            };
-        }
-
-        actual_filename = default_name;
-    }
-
-    const saved = saveNamed(actual_filename);
-    return .{
-        .saved = boolToU8(saved),
-        .message = if (saved)
-            allocMessage("Network saved successfully to {s}", .{actual_filename})
-        else
-            allocMessage("Failed to export a net", .{}),
-    };
+/// Answer `export_net` as upstream's Network::export_embedded does in a build that embeds
+/// no net (5266764b1, NNUE_EMBEDDING_OFF): loadInternal's one-byte stub is that build's blob,
+/// so there is nothing to write, with or without a filename. Upstream's writer -- Network::save
+/// and every write_parameters -- went with that commit, and so did this tree's.
+pub fn exportEmbedded(filename: ?[]const u8) []const u8 {
+    _ = filename;
+    return "No embedded network to export";
 }
 
 pub fn verify(requested_path: []const u8) VerifyResult {
@@ -252,75 +223,6 @@ fn loadInternal() void {
     _ = loadNetworkBytes(viewToSlice(networkEmbeddedBytes()), default_name);
 }
 
-/// Gather one layer stack's biases/weights slices (fc_0/fc_1/fc_2).
-fn layerArrays(bucket: usize) ?struct { b: [3][]const u8, w: [3][]const u8 } {
-    var b: [3][]const u8 = undefined;
-    var w: [3][]const u8 = undefined;
-    for (0..3) |idx| {
-        const bp = layerPtr(bucket, idx, .biases) orelse return null;
-        const wp = layerPtr(bucket, idx, .weights) orelse return null;
-        b[idx] = bp[0..layerBiasesBytes(idx)];
-        w[idx] = wp[0..layerWeightsBytes(idx)];
-    }
-    return .{ .b = b, .w = w };
-}
-
-/// Serialize the feature transformer into `out` (write_parameters blob,
-/// including the leading component hash).
-fn emitFt(out: *std.ArrayList(u8), a: std.mem.Allocator) !void {
-    const ft: [*]const u8 = @ptrCast(ftPtr() orelse return error.NoNetwork);
-    try nnue_parse.serializeFeatureTransformer(
-        ft[0..nnue_dims.ft_total_bytes],
-        nnue_hash.featureTransformerHashValue(),
-        out,
-        a,
-    );
-}
-
-/// Serialize one layer stack into `out`.
-fn emitLayer(bucket: usize, out: *std.ArrayList(u8), a: std.mem.Allocator) !void {
-    const arr = layerArrays(bucket) orelse return error.NoNetwork;
-    try nnue_parse.serializeLayer(nnue_hash.architectureHashValue(), arr.b, arr.w, out, a);
-}
-
-fn saveNamed(filename: []const u8) bool {
-    const current_name = nnCurrent();
-    if (current_name.len == 0 or std.mem.eql(u8, current_name, none_name)) {
-        return false;
-    }
-
-    const description = nnDescription();
-    var threaded: std.Io.Threaded = .init(std.heap.c_allocator, .{});
-    const io = threaded.io();
-    const file = openFileForWrite(io, filename) catch return false;
-    defer file.close(io);
-    var writer_buffer: [4096]u8 = undefined;
-    var writer = file.writer(io, &writer_buffer);
-
-    const a = std.heap.c_allocator;
-    var blob: std.ArrayList(u8) = .empty;
-    defer blob.deinit(a);
-
-    writeHeader(&writer.interface, nnue_hash.networkHashValue(), description) catch return false;
-
-    // The layer-stack table, then the transformer, then only the stacks the table stores --
-    // the order loadNetworkBytes reads them in.
-    const table = weight_storage.layerStackTable();
-    network_parse.appendLayerStackTable(&blob, a, table) catch return false;
-    emitFt(&blob, a) catch return false;
-    writer.interface.writeAll(blob.items) catch return false;
-
-    for (0..table.stored) |bucket| {
-        blob.clearRetainingCapacity();
-        emitLayer(bucket, &blob, a) catch return false;
-        writer.interface.writeAll(blob.items) catch return false;
-    }
-
-    writer.interface.flush() catch return false;
-
-    return true;
-}
-
 fn openFileForRead(io: std.Io, path: []const u8) !std.Io.File {
     if (std.Io.Dir.path.isAbsolute(path)) {
         return std.Io.Dir.openFileAbsolute(io, path, .{});
@@ -329,29 +231,8 @@ fn openFileForRead(io: std.Io, path: []const u8) !std.Io.File {
     return std.Io.Dir.cwd().openFile(io, path, .{});
 }
 
-fn openFileForWrite(io: std.Io, path: []const u8) !std.Io.File {
-    if (std.Io.Dir.path.isAbsolute(path)) {
-        return std.Io.Dir.createFileAbsolute(io, path, .{ .truncate = true });
-    }
-
-    return std.Io.Dir.cwd().createFile(io, path, .{ .truncate = true });
-}
-
-fn writeHeader(writer: *std.Io.Writer, hash_value: u32, description: []const u8) !void {
-    var header: [12]u8 = @splat(0);
-    writeU32LeInto(header[0..4], network_version);
-    writeU32LeInto(header[4..8], hash_value);
-    writeU32LeInto(header[8..12], @intCast(description.len));
-    try writer.writeAll(&header);
-    try writer.writeAll(description);
-}
-
 fn viewToSlice(view: ByteView) []const u8 {
     return view.ptr[0..view.len];
-}
-
-fn boolToU8(value: bool) u8 {
-    return if (value) 1 else 0;
 }
 
 fn allocMessage(comptime fmt: []const u8, args: anytype) ?[]u8 {

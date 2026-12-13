@@ -50,7 +50,7 @@ zig build parity ; echo $?                          # the red set names what the
 ZFISH_GOLDEN_UPDATE_FROM_ZFISH=1 zig build output-golden-update eval-trace-update \
     search-parity-update search-modes-update parity-mt-update
 #   ...plus whichever of bench-matrix / chess960 / driver-golden / mate / nodestime /
-#   tb-search / export-net / uci-options -update the sync actually moved.
+#   tb-search / uci-options -update the sync actually moved.
 #   THE ENV VAR IS REQUIRED and it is not a formality: every -update REFUSES to write a
 #   golden photographed from the engine under test. A resync is the one case where the
 #   reference genuinely moved -- upstream_parity above has already proven this binary
@@ -63,7 +63,7 @@ zig build tb-cursed-update                          # only after the oracle agre
 # THEN PROVE the reharden: every golden re-checked with the ORACLE as the engine. This is the
 # mechanical form of "drive the oracle and match its bytes" -- a golden that only agrees with
 # ourselves is a photograph of ourselves, bug and all.
-tools/upstream_golden_audit.sh                      # expect "19 agree, 2 differ" (18 under
+tools/upstream_golden_audit.sh                      # expect "18 agree, 2 differ" (17 under
 #   --skip tb-cursed, which is what a run without the 5-man set can reach) and EXIT 0: the two
 #   differ are chess960 and tb-root, declared in tools/golden_audit_known.txt, and the audit
 #   passes on a declared row while still failing on any other. A THIRD differing gate, or a

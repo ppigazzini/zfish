@@ -14,8 +14,9 @@ failure reproduces with one flag.
 The generator is deliberately weighted toward ALMOST-valid input: a parser
 dies on the input that looks right until one token, not on pure noise.
 
-Two commands stay out of the streams by design: `export_net` writes a net file
-into the working directory, and `speedtest` runs for minutes. Ported from the
+Two commands stay out of the streams by design: `export_net`, which in the
+oracle writes its embedded net into the working directory, and `speedtest`,
+which runs for minutes. Ported from the
 sibling port's tools/uci_fuzz.py; the go generator differs because this shell
 searches asynchronously -- `go infinite` is includable here, since the verbatim
 closing `quit` stops a running search on its way out (uci.zig routes EOF and

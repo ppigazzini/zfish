@@ -51,12 +51,12 @@ pub const stopEngine = engine_control.stopEngine;
 pub const waitForSearchFinishedEngine = engine_control.waitForSearchFinishedEngine;
 
 /// Keep the NNUE network lifecycle in the engine_nnue leaf; re-export the external surface
-/// (saveNetworkEngine is external port surface; verify/load funnel the go/perft/option-apply
+/// (exportNetEngine is external port surface; verify/load funnel the go/perft/option-apply
 /// callers). Keep printInfoString internal to the driver.
 const engine_nnue = @import("engine_nnue");
 pub const verifyNetwork = engine_nnue.verifyNetwork;
 pub const loadNetworkEngine = engine_nnue.loadNetworkEngine;
-pub const saveNetworkEngine = engine_nnue.saveNetworkEngine;
+pub const exportNetEngine = engine_nnue.exportNetEngine;
 
 /// Keep the NUMA/thread info formatters in the engine_infofmt leaf; force-compile here so
 /// the leaf's layout is build-verified (engine_info funnels through these).

@@ -58,13 +58,6 @@ pub const golden = [_]GoldenGate{
     // (buildNnueTrace + the network-ptr / accumulator-cache trace path) — bench covers the eval
     // value but not this formatting path.
     .{ .check = "eval", .step = "eval-trace", .update_step = "eval-trace-update", .golden = "tools/eval.golden", .check_desc = "Diff the NNUE eval trace block against the committed golden (buildNnueTrace path)", .update_desc = "Regenerate tools/eval.golden from the current binary", .in_portable = true },
-    // Pin the length + FNV-1a of the net produced by `export_net` (export-net golden). The
-    // serializer (write_parameters) must reproduce the canonical .nnue byte-for-byte;
-    // upstream round-trips to the input net exactly, so a matching hash is a
-    // differential-vs-upstream check (zfish export == oracle export == distributed net).
-    // The net bytes are arch/OS-invariant, so the golden is portable. Regenerate on a net
-    // bump alongside the other goldens.
-    .{ .check = "export-net", .step = "export-net", .update_step = "export-net-update", .golden = "tools/export_net.golden", .check_desc = "Diff the export_net (write_parameters) net fingerprint against the committed golden", .update_desc = "Regenerate tools/export_net.golden from the current binary", .in_portable = true },
     // Pin the FEN-validation diagnostics (piece/pawn/king counts, side-to-move, castling,
     // en-passant, board length) and the terminate-on-critical-error behaviour -- byte-exact
     // with upstream's position.cpp messages. Regenerate on an upstream sync.

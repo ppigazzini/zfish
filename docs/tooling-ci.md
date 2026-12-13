@@ -201,7 +201,7 @@ is reshaped (the shape `build/main.zig` already uses):
 | `tools/parity/run.zig` | spawn the engine and capture both streams, the line helpers that replaced the bash `sed`/`grep`, and `fail`. Imports std alone — the leaves need these and the ROOT imports the leaves, so a helper left in the root would close a cycle. |
 | `tools/parity/structured_diff.zig` | parse an `info`/`bestmove` line into a typed record, report WHICH field drifted, print the golden diff. The one unit-testable file here; the rest drive a real engine. |
 | `tools/parity/session.zig` | hold one engine as a live process and read to a mark, for every gate that must not truncate its own search. |
-| `tools/parity/golden_shell.zig` | the goldens for what the shell prints: bench info lines, driver emits, search modes, FEN refusals, `d`/`flip`, the `uci` option list, `export_net`. |
+| `tools/parity/golden_shell.zig` | the goldens for what the shell prints: bench info lines, driver emits, search modes, FEN refusals, `d`/`flip`, the `uci` option list. |
 | `tools/parity/golden_search.zig` | the goldens for what the search and board compute: search fingerprints, perft, the eval trace, `go mate N`, Chess960, the bench matrix. |
 | `tools/parity/golden_nodestime.zig` | the nodestime golden: the time-management node budget, one process per row, a row optionally running a search to its own bestmove before the one it pins. |
 | `tools/parity/golden_tb.zig` | the Syzygy goldens (see [tablebases](tablebases.md)). |
@@ -242,7 +242,6 @@ The gates fall into kinds:
 | `eval-trace` | The NNUE eval trace block (the `buildNnueTrace` path). |
 | `misc` | `d`/`flip`: Fen/Key/Checkers — fen, flip, zobrist, gives_check. |
 | `fen-errors` | The FEN-validation diagnostics: which positions the parser REFUSES, and the exact message and exit status each refusal produces. Upstream treats an unusable `position` as fatal, so this pins a terminating path — the complement of `parity-fen-truncated`, which pins what is accepted. |
-| `export-net` | The `export_net` (`write_parameters`) serializer fingerprint. |
 | `nodestime` | The `nodestime` time-management node budget. |
 | `uci-options` | The `uci` option-list handshake. |
 | `mate` | `go mate N`: mate distance + move. |
@@ -438,7 +437,7 @@ eight jobs, since a walk that stopped parsing would pass every workflow by readi
 **`golden-coverage`** asks the same question about the other half of the battery. A golden is
 a photograph, and a photograph nobody diffs is a file, not a check — and the failure is silent
 by construction, because the gate that stopped reading it is not the gate that goes red.
-Nothing could see it before: the 21 goldens are declared one by one in `build/gates.zig`, so a
+Nothing could see it before: the 20 goldens are declared one by one in `build/gates.zig`, so a
 gate removed without its golden leaves a file every tool walks past.
 
 **The universe is globbed from the tree, never listed.** A second list of goldens would rot in
@@ -484,7 +483,7 @@ laned step is covered by it — `test-graph` inside `test` is the worked example
 read as covering more than it does: it proves a step is *dispatched*, never that the check
 inside it is strong enough to fail. That second question is `negative_control.sh`'s, below.
 
-### `arch_determinism.sh` — build every tier, bench and round-trip the ones the host can run
+### `arch_determinism.sh` — build every tier, bench the ones the host can run
 
 The eval is integer-exact and therefore arch-invariant: every x86-64 tier must bench the same
 node count. The sweep asks that of the whole ladder `build/arch.zig` accepts above the sse41
@@ -501,21 +500,6 @@ needs no ISA to catch. Only tiers the host can execute are BENCHED: a build at
 AVX-512 raises SIGILL, which is a fact about the runner. ../rfish's sweep died exactly there
 on its first CI run, having driven all five of its tiers on a hosted fleet that turned out to
 be mixed.
-
-**The net round-trip is the third question, and the only arch-VARIANT one here.** Each tier
-that runs also exports the loaded net back out, and the bytes must come back identical. The
-bench is the same on every tier because the eval is integer-exact; the *weight permutation* is
-not. Affine weights are held under `weightIndexScrambled`, and on the AVX2 pair tier alone the
-parse additionally folds the lane interleave of the paired activation packs into the weight
-index — the AVX-512 pair tier does not, because its narrows are already in order. So the
-writer has three distinct arms to invert, and the `export-net` golden runs at one tier.
-
-That gap was measured, not assumed. Flipping the scramble flag the *serializer* passes — a
-writer-only mutation, on the AVX2 arm — leaves `zig build signature` **green** and
-`zig build export-net` reporting `OK (matches golden)`, while this sweep reports
-`x86-64-avx2 EXPORTED A DIFFERENT NET` and exits 1. `export_net` is not on the eval path, so a
-broken writer moves no bench, no golden and no search; it only ruins the file a user asked for.
-A missing `resources/nn-*.nnue` is a rig fault (exit 2) rather than a skipped half.
 
 **A tier the host cannot drive is named, not counted.** The anchor is unasserted for it, so the
 sweep prints the tier and the flags the host lacked, then exits **2** — SKIPPED, the same

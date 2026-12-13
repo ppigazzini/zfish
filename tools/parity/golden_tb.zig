@@ -243,7 +243,7 @@ pub fn buildTbSearch(gpa: std.mem.Allocator, io: Io, bin: []const u8) ![]u8 {
     };
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(gpa);
-    // Remove the scratch EPD on the way out. `export_net`'s builder already did this for its
+    // Remove the scratch EPD on the way out. The retired `export_net` builder did this for its
     // temp; these two did not, so every run left a file behind in the engine's own runtime
     // directory -- where the next `bench <file>` reads whatever an interrupted run left.
     //

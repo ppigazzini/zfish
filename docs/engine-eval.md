@@ -15,7 +15,7 @@ for the same position.
 | **network load / parse / storage** | |
 | `network.zig` | the `Network` handle, the `load`/`save`/`verify` entry points and the directory search; re-exports the inference surface |
 | `network_parse.zig` | the READER: the file header, the layer-stack table, the feature transformer, the layer stacks — everything that walks an untrusted `.nnue` into the live weights. Split from `network.zig` on the 500-line lint along the seam that file already had, so what remains there is the option-facing face |
-| `nnue_parse.zig` | the `.nnue` byte format: the little-endian sections that write each blob region at the offset `nnue_dimensions.zig` owns, `weightIndexScrambled`, and the `write_parameters` serializer |
+| `nnue_parse.zig` | the `.nnue` byte format: the little-endian sections that write each blob region at the offset `nnue_dimensions.zig` owns, `weightIndexScrambled` |
 | `nnue_weight_storage.zig` | the weight arenas (`ftStorage`, `layerStorage`), the loaded net's layer-stack table (`LayerStackTable`) and the loaded-net identity (`nnCurrent`, `nnDescription`) |
 | `nnue_hash.zig` | the net-identity hashes: `hashBytes` (MurmurHash2-64A), the feature-transformer / architecture / network hash values, and the content hashes |
 | **feature transformer** | |
@@ -120,8 +120,8 @@ Affine layers are `i32` little-endian biases followed by `i8` weights, permuted 
 `weightIndexScrambled` (the SSSE3 layout the inference reads back; on every pair-activation
 tier — AVX2 and above, since the flag is `x86_64 and avx2` — `fc_1`/`fc_2` additionally
 fold in the paired packs' lane interleave, by a different map per width; see the flag
-split below). `serializeFeatureTransformer` /
-`serializeLayer` invert this exactly, so an exported net round-trips byte-for-byte.
+split below). Nothing inverts it: upstream's writer went in 5266764b1, and `export_net`
+writes the embedded net's bytes, which a build like this one, embedding none, does not have.
 
 The parse is the *sole* source of weights: it writes straight into the arenas owned
 by `nnue_weight_storage.zig`, and inference reads from that same memory. Those

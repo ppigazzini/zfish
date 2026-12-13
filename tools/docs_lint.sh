@@ -283,7 +283,7 @@ while IFS= read -r step; do
     }
 done < <({
     tr '\n' ' ' < build.zig | grep -oE 'b\.step\(\s*"[a-z0-9-]+"' | sed 's/.*"\(.*\)"/\1/'
-    # The 21 golden gates are a TABLE now, not 21 hand-written b.step() calls, so their 42
+    # The 20 golden gates are a TABLE now, not 20 hand-written b.step() calls, so their 40
     # names live here instead. Missing this file does not fail the gate -- it shrinks it,
     # silently, which is the same way the line-anchored grep above used to cover 6%.
     # Steps live in build.zig AND in the build/ package: tables in gates.zig /
