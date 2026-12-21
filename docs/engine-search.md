@@ -195,7 +195,7 @@ a step is greppable across both trees. Steps 1–13 are `searchImpl`, 14–24 `r
 | 8 | **Razoring**: an allNode whose eval sits below `alpha - razorMargin(depth)` drops straight into qsearch — a fail-low cutoff, so it is taken at the node type opposite to null-move pruning's cutNode — stood down while `seekMate` holds, so a mate hunt is not razored away |
 | 9 | **Futility**: return early when `eval - futilityMargin(...) >= beta`, off the TT-PV path, below `futilityDepth(seek_mate)` — 19 normally, 6 while `seekMate` holds, so mating lines stay searched |
 | 10 | **Null move** (below); its reduction halves while `seekMate` holds |
-| 11 | **Internal iterative reduction**: with no TT move, off the followed PV (`!ss.follow_pv`), not an all-node, at depth ≥ 6, shed one ply rather than searching a badly ordered node at full depth |
+| 11 | **Internal iterative reduction**: with no TT move, not an all-node, at depth ≥ 6, shed one ply rather than searching a badly ordered node at full depth |
 | 12–13 | **ProbCut**: a shallow search at a raised beta to prove a capture refutes the node; then the deep-ProbCut TT idea, stood down while `seekMate` holds |
 | 14 | The move loop — `movepick.nextMove` per move (below) |
 | 15 | Prune at shallow depth: late-move, futility, SEE and history pruning per move |

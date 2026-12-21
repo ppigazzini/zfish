@@ -387,6 +387,7 @@ stops being a port:
 | `666af41fc` | the MultiPV tablebase re-rank waits for a completed search: a stopped iteration leaves the line it was searching at `-VALUE_INFINITE`, which read as a proven mated-in score and tripped the assert in a safe build. Instruction-flat. |
 | `e3eb46621` | `x86-64-modern`, `x86-64-ssse3` and `x86-64-sse3-popcnt` are retired: `-Darch=` refuses them, and `native` resolves a CPU short of SSE4.1 + POPCNT to `x86-64`. `paired_widening` and `WeightRows` go with the one tier that compiled them; every remaining tier emits the same instructions. |
 | `42688830e` | a `NumaPolicy` string naming a CPU this system does not have is refused whole. `numa/online.zig` reads the online list with the process affinity ignored (`/sys/devices/system/cpu/online`, the processor groups on Windows), so a pinned process may still name a CPU outside its mask. The range loop never wrapped here. |
+| `7021e3fc1` | internal iterative reduction no longer exempts the followed PV. Bench 2253975. |
 
 **They pay, and that is a separate measurement.** Ablating the hybrid step and the shared
 walk together (both routes off, same node count, so one tree with two amounts of work)

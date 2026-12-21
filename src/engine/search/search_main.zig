@@ -373,7 +373,7 @@ pub fn searchImpl(ctx: *const QCtx, pos_ptr: *Position, ss_ptr: *SearchStack, al
         if (ss.static_eval >= beta) improving = true;
 
         // Step 11. Apply internal iterative reductions.
-        if (!ss.follow_pv and !all_node and depth >= 6 and tt_move == 0) depth -= 1; // upstream b1053e60b: drop priorReduction<=3
+        if (!all_node and depth >= 6 and tt_move == 0) depth -= 1;
 
         // Step 12. Run ProbCut.
         const probcut_beta = search.probCutBeta(beta, improving);
