@@ -386,6 +386,7 @@ stops being a port:
 | `1fc0bfe23` | `tt.probe` answers `emptyData` for an unoccupied slot whose tag matched, as it does for a miss, so the search and qsearch drop their `tt_hit` ternaries. avx512icl -0.0898%, avx2 -0.0887%, sse41 -0.0619%. |
 | `666af41fc` | the MultiPV tablebase re-rank waits for a completed search: a stopped iteration leaves the line it was searching at `-VALUE_INFINITE`, which read as a proven mated-in score and tripped the assert in a safe build. Instruction-flat. |
 | `e3eb46621` | `x86-64-modern`, `x86-64-ssse3` and `x86-64-sse3-popcnt` are retired: `-Darch=` refuses them, and `native` resolves a CPU short of SSE4.1 + POPCNT to `x86-64`. `paired_widening` and `WeightRows` go with the one tier that compiled them; every remaining tier emits the same instructions. |
+| `42688830e` | a `NumaPolicy` string naming a CPU this system does not have is refused whole. `numa/online.zig` reads the online list with the process affinity ignored (`/sys/devices/system/cpu/online`, the processor groups on Windows), so a pinned process may still name a CPU outside its mask. The range loop never wrapped here. |
 
 **They pay, and that is a separate measurement.** Ablating the hybrid step and the shared
 walk together (both routes off, same node count, so one tree with two amounts of work)

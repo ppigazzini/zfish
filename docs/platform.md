@@ -21,6 +21,7 @@ For the zones and the module graph, see [architecture.md](architecture.md).
 | `numa.zig` | the NUMA topology surface (config, node-index assignment, execute-on-node — no CPU affinity is ever applied) |
 | `numa/config.zig` | `NumaConfig`: nodes, CPU sets, the system topology, `toString`, thread distribution |
 | `numa/policy.zig` | `parse` — the `NumaPolicy` string reader, over `str_to_size_t`'s rule |
+| `numa/online.zig` | `onlineCpus` — every CPU the system has, affinity ignored: what a `NumaPolicy` string may name |
 | `numa/replication.zig` | `NumaReplicationContext` / `NumaReplicatedBase`: the replica registry |
 | `tablebase.zig` | the Syzygy facade the engine's `tb_source` seam binds to |
 | `syzygy/tables.zig` | file discovery: scan `SyzygyPath`, count `.rtbw`/`.rtbz`, report cardinality |
@@ -164,7 +165,9 @@ across nodes by fill ratio.
 binding. It follows upstream element for element: a malformed element is dropped rather than
 fatal, an index is read by `str_to_size_t`'s rule (leading whitespace skipped, a numeric
 prefix ending at whitespace accepted), a range span is bounded so a huge one cannot be walked,
-and a CPU claimed twice rejects the whole string.
+and a CPU claimed twice, or one the system does not have, rejects the whole string.
+`numa/online.zig` supplies that list with the process affinity ignored, as upstream does: a
+process pinned to `0-3` may still name CPU 4, and none may name one that is not there.
 `suggestsBindingThreads` mirrors upstream: bind on user-set affinity; never for a single
 thread; otherwise bind when the thread count exceeds half the largest node **or** reaches
 four per not-small node (a node holding ≤60% of the largest is ignored as small) — **and only

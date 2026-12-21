@@ -404,7 +404,7 @@ printf 'NumaPolicy shapes\n'
 for value in auto hardware none system \
              '0-3' '0-1:2-3' '0-3,8:4-7' '5,7,9' '7' \
              '0 1,2' '0,x,2' '0,0' '3-0' '1-2-3' 'x' ' x' '+2' '-1' '' \
-             '0-99999999999' '0-1::2-3'; do
+             '0-99999999999' '0-1::2-3' '0-3:65535' '0-65535'; do
     run_case "NumaPolicy='$value'" "setoption name NumaPolicy value $value
 setoption name Threads value 4
 isready

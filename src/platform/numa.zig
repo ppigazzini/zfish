@@ -10,6 +10,7 @@ pub const NumaConfig = @import("numa/config.zig").NumaConfig;
 pub const NumaReplicationContext = @import("numa/replication.zig").NumaReplicationContext;
 pub const NumaReplicatedBase = @import("numa/replication.zig").NumaReplicatedBase;
 const numa_policy = @import("numa/policy.zig");
+const onlineCpus = @import("numa/online.zig").onlineCpus;
 
 /// Replace the context's topology when NumaPolicy changes. setNumaConfig also notifies the
 /// replicated objects (replication.zig:68) so they re-replicate onto the new node set.
@@ -96,13 +97,15 @@ pub fn contextCpusInNode(numa_context: *const NumaReplicationContext, node: usiz
 }
 
 /// Parse an explicit "NumaPolicy" topology ("0-3,8:4-7") and install it; return whether it
-/// parsed. On a bad string upstream's from_string returns nullopt and the caller REFUSES
+/// parsed. Every CPU it names must be online here, whatever this process's affinity. On a bad string upstream's from_string returns nullopt and the caller REFUSES
 /// the option (engine.cpp:236-237), leaving the previous config in place, so return false
 /// rather than install a partial config that numaPolicyMode() would then bind from.
 /// fromString sets custom_affinity, which upstream honours by always binding (numa.h:768).
 pub fn setFromString(numa_context: *NumaReplicationContext, ptr: [*]const u8, len: usize) bool {
     const ctx = numa_context;
-    const cfg = numa_policy.parse(std.heap.c_allocator, ptr[0..len]) catch return false;
+    var system = onlineCpus(std.heap.c_allocator) catch return false;
+    defer system.deinit();
+    const cfg = numa_policy.parse(std.heap.c_allocator, ptr[0..len], &system) catch return false;
     ctx.setNumaConfig(cfg);
     return true;
 }
