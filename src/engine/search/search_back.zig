@@ -341,15 +341,16 @@ pub inline fn runBack(nd: anytype) i32 {
                     const child_pv = ssAdd(nd.ss, 1).pv;
                     pvUpdate(nd.ss.pv.?, move, child_pv);
                 }
-                if (value >= nd.beta) {
+                if (value < nd.beta) {
+                    if (depth > 3 and depth < 12 and !qIsDecisive(value)) {
+                        depth -= 3;
+                        quiet_move_count_limit = search.moveCountLimit(depth, nd.improving);
+                    }
+                    alpha = value;
+                } else {
                     nd.ss.cutoff_cnt += @intFromBool(extension < 2 or nd.pv_node);
-                    break;
+                    break; // fail high
                 }
-                if (depth > 3 and depth < 12 and !qIsDecisive(value)) {
-                    depth -= 3;
-                    quiet_move_count_limit = search.moveCountLimit(depth, nd.improving);
-                }
-                alpha = value;
             }
         }
 
@@ -365,7 +366,7 @@ pub inline fn runBack(nd: anytype) i32 {
     }
 
     // Step 23. Adjust for mate / stalemate / fail-high.
-    if (best_value >= nd.beta and !qIsDecisive(best_value) and !qIsDecisive(alpha))
+    if (!qIsDecisive(best_value) and best_value > nd.beta and !qIsDecisive(alpha))
         best_value = @divTrunc(best_value * depth + nd.beta, depth + 1);
 
     if (move_count == 0) {

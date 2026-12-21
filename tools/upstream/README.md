@@ -213,6 +213,9 @@ construct zfish does not have:
 | `4c7d9f26c` Remove unneeded parens and braces | C++ punctuation only. |
 | `84eda0641` Remove PP_3Wide::make_index | dead upstream since its AVX512ICL enumeration. `ppMakeIndex` is what every tier here indexes pawn pairs with. |
 | `217b9466d`, `58531ebdc`, `5ba75d65a` shared-memory fixes | the subsystem `fd3c762f` covers, above: zfish has none. |
+| `c1dc534fc` Don't declare per-move variables in (q)search globally | C++ scoping. Its one counterpart, ProbCut passing `true` for the capture flag, compiles to identical code at every tier: the release build's `assert` already tells the optimizer so. |
+| `fc004657c` Optimize general NNUE evaluation | tunes upstream's scalar `ARCH=general-64` loops. The path here below SSSE3 is `@Vector` over the chunked weight layout, which those loops never were. |
+| `83a8f8c6f` Eliminate redundant 64-bit masking in PRNG helper | the `u64` arithmetic in `zobrist.zig` never masked. |
 
 The parts of `22dfb404` (*miscellaneous cleanups*) that did not need porting: `nodes[n].size() == 0`
 -> `empty()` and `threads.size() == 0` -> `empty()` name a C++ container idiom Zig has no
@@ -248,6 +251,7 @@ taken on this tree, not by a newer upstream sha of the same code:
 | `acfa0bb74` (its insert half) | the alignr/min respelling of `MoveSorter.insert`: avx512icl +0.033% over 9 rounds. The scan from the first quiet IS ported, below. |
 | `88fe5abc3` Faster movepick sorting on targets without AVX512 | not written: a vector rank sort trades instructions for mispredicts by construction (upstream: +55M..+176M instructions a bench; mcfish's port of the same algorithm: Ir +0.58%/+0.48% and I1 misses +3.6%/+2.8% at sse41/avx2), and a sub-1% cycle claim cannot be resolved on this box. |
 | `288f52c78` Fix history prefetches | zfish prefetches each correction row's `[0]` bucket, which misses the next side's line only where the 20-byte pair straddles one. Five spellings of the right target, B-A at avx512icl/avx2/sse41/ssse3: `[row][next]` +0.261/+0.083/+0.079/+0.072%; flat from pos -0.053/+0.038/+0.034/+0.031%; `them` passed +0.028/+0.011/-0.059/-0.054%; stored flat mask +0.013/+0.002/-0.070/-0.064%; side from key bit 0 -0.073/+0.032/+0.022/+0.020%. Each loses at a tier, and the locality it buys is one callgrind cannot see. |
+| `e0d8682a2` Search Cleanup (its static-eval merge) | the TT-hit and TT-miss arms of the static evaluation become one in search and qsearch. Bit-exact at 2253975 nodes; `perf_counters`, 2 rounds, `bench 16 1 13`: avx512icl +0.199%, avx2 +0.114%, sse41 +0.078%. The two arms stay. The rest of the commit names helpers over logic already split out here. |
 
 **Declined although functional** — each of these changes behaviour only where no bench, golden
 or walk reaches, and each lost on the deterministic axis in every shape tried, so neither is
@@ -391,6 +395,7 @@ stops being a port:
 | `a5b0d449b` | under nodestime `original_time_adjust` takes `time_left` in milliseconds, not nodes, so both clocks read the same adjustment. Moves the nodestime golden, not the bench. |
 | `64e2b0cea` | upstream adds UCI output tests. The transcript matrix already covered most of them; it gains the two it lacked, `MultiPV` past the legal moves and `UCI_ShowWDL` on and off. |
 | `5898814ff` | the tablebase PV extension could walk forever with `Syzygy50MoveRule` off, playing a drawn line nothing ended. It now stops on a best move that only draws, and `TbConfig.dtz_ranked` says whether DTZ or the WDL fallback ranked the moves. Its `tbprobe.cpp` half is `deebde71`, already here. |
+| `4931c71da` Unify common logic in main search and qsearch | stand pat stores its eval-only entry with no bound, the move loop tests `value < beta` first, and the fail-high smoothing tests the decisive score first. avx512icl -0.0079%, avx2 -0.0054%, sse41 -0.0037%. |
 
 **They pay, and that is a separate measurement.** Ablating the hybrid step and the shared
 walk together (both routes off, same node count, so one tree with two amounts of work)

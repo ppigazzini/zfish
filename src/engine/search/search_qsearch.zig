@@ -67,6 +67,7 @@ const q_depth_qs = sv.depth_qs;
 const q_depth_unsearched = sv.depth_unsearched;
 const q_depth_none = sv.depth_none;
 const q_bound_upper = sv.bound_upper;
+const q_bound_none = sv.bound_none;
 const q_bound_lower = sv.bound_lower;
 const q_piece_value = sv.piece_value;
 const qIsValid = sv.isValid;
@@ -228,7 +229,7 @@ pub fn qsearchImpl(ctx: *const QCtx, pos_ptr: *Position, ss_ptr: *SearchStack, a
             std.debug.assert(!qIsDecisive(best_value));
             best_value = search.qsearchStandPatBlend(best_value, beta);
             if (!ss.tt_hit)
-                tt.entrySave(writer, pos_key, q_value_none, 0, q_bound_lower, q_depth_unsearched, q_depth_none, 0, unadjusted_static_eval, ctx.generation);
+                tt.entrySave(writer, pos_key, q_value_none, 0, q_bound_none, q_depth_unsearched, q_depth_none, 0, unadjusted_static_eval, ctx.generation);
             return best_value;
         }
         if (best_value > alpha) alpha = best_value;
