@@ -29,7 +29,6 @@ pub const ExtendPvResult = struct {
 
 fn keepPv(
     _: *const position_types.Position,
-    _: u8,
     _: *RootPVMoves,
     value: i32,
     _: bool,
@@ -45,7 +44,6 @@ fn keepPv(
 /// the reporter calls this after the search has already chosen `pv[0]`.
 pub var extendPv: *const fn (
     pos: *const position_types.Position,
-    chess960: u8,
     pv: *RootPVMoves,
     value: i32,
     use_deadline: bool,

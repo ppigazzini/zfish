@@ -127,11 +127,16 @@ pub fn buildRootFen(pos: *const position_port.Position) ?[]u8 {
     );
 }
 
+/// Walk moves forward from a live position without touching it.
+///
+/// Copy the position rather than re-parse its FEN: the copy's root state keeps `previous`, so
+/// a move that repeats a position from before the root still reads as a repetition. A FEN
+/// carries no history, and ranked a drawing threefold as the win or loss the tables give it.
 pub const ScratchPosition = struct {
     pos: *position_port.Position,
     storage: *PendingStateStorage,
 
-    pub fn init(root_fen: []const u8, chess960: u8) !ScratchPosition {
+    pub fn init(root: *const position_port.Position) !ScratchPosition {
         const pos = position_port.create() orelse return error.OutOfMemory;
         errdefer position_port.destroy(pos);
 
@@ -139,7 +144,7 @@ pub const ScratchPosition = struct {
         errdefer state_list.storageDestroy(storage);
 
         var scratch = ScratchPosition{ .pos = pos, .storage = storage };
-        try scratch.reset(root_fen, chess960);
+        try scratch.reset(root);
         return scratch;
     }
 
@@ -148,12 +153,12 @@ pub const ScratchPosition = struct {
         position_port.destroy(self.pos);
     }
 
-    pub fn reset(self: *ScratchPosition, root_fen: []const u8, chess960: u8) error{OutOfMemory}!void {
+    /// Return to `root`, whose own state chain must outlive the walk.
+    pub fn reset(self: *ScratchPosition, root: *const position_port.Position) error{OutOfMemory}!void {
         const root_state = try state_list.storageReset(self.storage);
-        if (position_port.setPositionState(self.pos, root_fen.ptr, root_fen.len, chess960, root_state)) |err| {
-            defer std.heap.c_allocator.free(err);
-            @panic("scratch position set failed");
-        }
+        root_state.* = root.st.*;
+        self.pos.* = root.*;
+        self.pos.st = root_state;
     }
 
     pub fn doMove(self: *ScratchPosition, raw_move: u16) error{OutOfMemory}!void {
@@ -238,21 +243,20 @@ fn dtzIsDtm(pos: *const position_port.Position) bool {
 }
 
 fn rankRootMovesDtz(
-    root_fen: []const u8,
-    chess960: u8,
+    root: *const position_port.Position,
     rule50: bool,
     rank_dtz: bool,
-    root_rule50: i32,
-    root_has_repeated: bool,
     ranked_moves: []RankedRootMove,
 ) !DtzRankResult {
-    var scratch: ScratchPosition = try .init(root_fen, chess960);
+    var scratch: ScratchPosition = try .init(root);
     defer scratch.deinit();
 
     const bound: i32 = if (rule50) @divTrunc(max_dtz, 2) - 100 else 1;
+    const root_rule50 = root.st.rule50;
+    const root_has_repeated = position_port.hasRepeated(root);
 
     for (ranked_moves) |*ranked_move| {
-        try scratch.reset(root_fen, chess960);
+        try scratch.reset(root);
         try scratch.doMove(ranked_move.raw_move);
 
         var dtz: i32 = 0;
@@ -322,16 +326,15 @@ pub fn loadPositionSnapshot(pos: *const position_port.Position) PositionSnapshot
 }
 
 fn rankRootMovesWdl(
-    root_fen: []const u8,
-    chess960: u8,
+    root: *const position_port.Position,
     rule50: bool,
     ranked_moves: []RankedRootMove,
 ) !bool {
-    var scratch: ScratchPosition = try .init(root_fen, chess960);
+    var scratch: ScratchPosition = try .init(root);
     defer scratch.deinit();
 
     for (ranked_moves) |*ranked_move| {
-        try scratch.reset(root_fen, chess960);
+        try scratch.reset(root);
         try scratch.doMove(ranked_move.raw_move);
 
         var wdl: i32 = undefined;
@@ -395,8 +398,6 @@ pub fn stableSortRankedMovesByTbRank(ranked_moves: []RankedRootMove) void {
 /// a WDL pass that then fails leaves those ranks describing a probe that did not succeed.
 pub fn rankMovesAt(
     pos: *const position_port.Position,
-    pos_fen: []const u8,
-    chess960: u8,
     rank_dtz_in: bool,
     ranked_moves: []RankedRootMove,
 ) !TbConfig {
@@ -409,19 +410,11 @@ pub fn rankMovesAt(
     if (config.cardinality >= @as(i32, @intCast(countPieces(pos))) and snapshot.castling_rights == 0) {
         // SF: rankDTZ = rankDTZ || pos.dtz_is_dtm()
         const rank_dtz = rank_dtz_in or dtzIsDtm(pos);
-        switch (try rankRootMovesDtz(
-            pos_fen,
-            chess960,
-            config.use_rule50,
-            rank_dtz,
-            snapshot.rule50_count,
-            position_port.hasRepeated(pos),
-            ranked_moves,
-        )) {
+        switch (try rankRootMovesDtz(pos, config.use_rule50, rank_dtz, ranked_moves)) {
             .success => config.root_in_tb = true,
             .fallback_to_wdl => {
                 dtz_available = false;
-                if (try rankRootMovesWdl(pos_fen, chess960, config.use_rule50, ranked_moves))
+                if (try rankRootMovesWdl(pos, config.use_rule50, ranked_moves))
                     config.root_in_tb = true;
             },
         }
@@ -441,8 +434,6 @@ pub fn rankMovesAt(
 pub fn buildRootMoves(
     allocator: std.mem.Allocator,
     pos: *const position_port.Position,
-    root_fen: []const u8,
-    chess960: u8,
     move_raws: []const u16,
 ) !struct { root_moves: []search_types.RootMove, tb_config: TbConfig } {
     const ranked_moves = try allocator.alloc(RankedRootMove, move_raws.len);
@@ -460,7 +451,7 @@ pub fn buildRootMoves(
     // Rank the root moves only when the root fits the TB and cannot castle; otherwise search the
     // root normally, keeping cardinality so Step 7 still probes smaller in-tree positions.
     // rankMovesAt ORs `pos.dtz_is_dtm()` into the rankDTZ passed here.
-    const tb_config = try rankMovesAt(pos, root_fen, chess960, false, ranked_moves);
+    const tb_config = try rankMovesAt(pos, false, ranked_moves);
 
     const root_moves = rootMovesCreateRanked(ranked_moves.ptr, ranked_moves.len) orelse
         return error.OutOfMemory;

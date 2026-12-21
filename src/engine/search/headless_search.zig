@@ -149,14 +149,14 @@ pub fn searchFen(fen: []const u8, chess960: u8, depth: i32) ?Result {
         std.heap.c_allocator.free(msg);
         return null; // illegal FEN
     }
-    return searchCore(wl, fen, chess960, depth);
+    return searchCore(wl, depth);
 }
 
 /// Search a live Position to a fixed depth, headless and single-threaded. Copy the position
 /// into the Worker's own root slot as a fresh root (its StateInfo copied, the
 /// `previous` chain cut -- the same shape a FEN-parsed root has, so repetition detection
 /// starts clean). Return null on not-ready / no legal move. Not reentrant.
-pub fn searchPosition(pos: *const position.Position, chess960: u8, depth: i32) ?Result {
+pub fn searchPosition(pos: *const position.Position, depth: i32) ?Result {
     if (!ensureReady()) return null;
     const wl = WorkerLayout.fromPtr(&g_worker);
     wl.root_pos = pos.*;
@@ -169,12 +169,10 @@ pub fn searchPosition(pos: *const position.Position, chess960: u8, depth: i32) ?
     wl.root_state.rep_window = 0;
     wl.root_state.repetition = 0;
     wl.root_pos.st = &wl.root_state; // repoint at the Worker's own StateInfo
-    // Pass no FEN; buildRootMoves only reads root_fen on the TB-ranking path, which is
-    // off headless (tb_source defaults to no tablebases), so "" is safe.
-    return searchCore(wl, "", chess960, depth);
+    return searchCore(wl, depth);
 }
 
-fn searchCore(wl: *WorkerLayout, root_fen: []const u8, chess960: u8, depth: i32) ?Result {
+fn searchCore(wl: *WorkerLayout, depth: i32) ?Result {
     // Build the root moves from the legal moves at the root (no `go searchmoves` filter).
     var legal: [256]u16 = undefined;
     const n = movegen.generateLegal(&wl.root_pos, &legal);
@@ -183,8 +181,6 @@ fn searchCore(wl: *WorkerLayout, root_fen: []const u8, chess960: u8, depth: i32)
     const built = root_move_build.buildRootMoves(
         std.heap.c_allocator,
         &wl.root_pos,
-        root_fen,
-        chess960,
         legal[0..n],
     ) catch return null;
     defer root_move_build.rootMovesDestroy(built.root_moves);
@@ -247,7 +243,7 @@ test "headless search: startpos to a shallow depth yields a legal move + finite 
     try std.testing.expect(r.nodes > 0);
 
     // Require searchPosition on the same live board to agree that the move is legal + score finite.
-    const r2 = searchPosition(&p, 0, 4) orelse return error.SearchReturnedNull;
+    const r2 = searchPosition(&p, 4) orelse return error.SearchReturnedNull;
     var found2 = false;
     for (legal[0..n]) |m| {
         if (m == r2.best_move) found2 = true;
@@ -287,7 +283,7 @@ test "headless search: searchPosition over many random legal lines stays crash-f
             position.doMoveState(&p, pick, &chain[ply]);
         }
         const depth: i32 = @intCast(rand.intRangeAtMost(usize, 1, 4));
-        _ = searchPosition(&p, 0, depth);
+        _ = searchPosition(&p, depth);
     }
 }
 

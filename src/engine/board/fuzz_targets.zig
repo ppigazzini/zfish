@@ -403,7 +403,7 @@ fn fuzzShallowSearch(_: void, smith: *std.testing.Smith) anyerror!void {
     // iterations fast while still entering the full search recursion + qsearch). searchPosition
     // copies the board, so `p` is untouched and stays valid for the legality check below.
     const depth: i32 = @as(i32, choices[0] % 3) + 1;
-    const maybe = headless_search.searchPosition(&p, 0, depth);
+    const maybe = headless_search.searchPosition(&p, depth);
 
     // Check the best move is legal at the reached root; capture before unwinding `p`.
     var search_err: ?anyerror = null;

@@ -344,7 +344,8 @@ in-tree positions.
 `buildRootMoves` ranks the root moves only when the root itself fits
 (`cardinality >= pieces` and no castling rights):
 
-1. `rankRootMovesDtz` — for each move, do it on a scratch position and derive a `dtz`
+1. `rankRootMovesDtz` — for each move, do it on a scratch copy of the live position, whose
+   state chain is kept so a repetition of a pre-root position still draws, and derive a `dtz`
    (`dtzBeforeZeroing(-wdl)` after a zeroing move; 0 for a draw by rule50/repetition;
    `-probe.dtz` adjusted by one ply otherwise), correct a mating move to `dtz = 1`, then
    compute `tb_rank` and `tb_score`. `rank_dtz` comes from `dtzIsDtm` (pawnless and either

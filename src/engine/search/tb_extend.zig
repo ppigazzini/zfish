@@ -16,7 +16,6 @@ const root_move_build = @import("root_move_build");
 
 const ScratchPosition = root_move_build.ScratchPosition;
 const RankedRootMove = root_move_build.RankedRootMove;
-const buildRootFen = root_move_build.buildRootFen;
 const rankMovesAt = root_move_build.rankMovesAt;
 const stableSortRankedMovesByTbRank = root_move_build.stableSortRankedMovesByTbRank;
 const loadPositionSnapshot = root_move_build.loadPositionSnapshot;
@@ -85,7 +84,6 @@ fn isCaptureMove(pos: *const position_port.Position, raw_move: u16) bool {
 
 pub fn syzygyExtendPv(
     pos: *const position_port.Position,
-    chess960: u8,
     pv: *tb_extend_port.RootPVMoves,
     value_in: i32,
     use_deadline: bool,
@@ -106,11 +104,9 @@ pub fn syzygyExtendPv(
     // thrown away.
     if (deadline.expired()) return result;
 
-    const root_fen = buildRootFen(pos) orelse return result;
-    defer std.heap.c_allocator.free(root_fen);
     const rule50 = option_port.syzygy50MoveRule();
 
-    var scratch = ScratchPosition.init(root_fen, chess960) catch return result;
+    var scratch = ScratchPosition.init(pos) catch return result;
     defer scratch.deinit();
 
     // Step 0: play the root move uncorrected; MultiPV in TB requires it kept.
@@ -123,21 +119,13 @@ pub fn syzygyExtendPv(
     while (ply < pv.length) {
         const pv_move = pv.at(ply);
 
-        const fen_text = buildRootFen(scratch.pos) orelse break;
         var legal: [256]u16 = undefined;
         const legal_count = movegen_port.generateLegal(scratch.pos, legal[0..]);
-        if (legal_count == 0) {
-            std.heap.c_allocator.free(fen_text);
-            break;
-        }
+        if (legal_count == 0) break;
         for (legal[0..legal_count], 0..) |m, i| {
             ranked[i] = .{ .raw_move = m, .reserved = 0, .tb_rank = 0, .tb_score = 0 };
         }
-        const config = rankMovesAt(scratch.pos, fen_text, chess960, false, ranked[0..legal_count]) catch {
-            std.heap.c_allocator.free(fen_text);
-            break;
-        };
-        std.heap.c_allocator.free(fen_text);
+        const config = rankMovesAt(scratch.pos, false, ranked[0..legal_count]) catch break;
 
         // rankMovesAt sorted the moves, so ranked[0] carries the best rank.
         var pv_rank: ?i32 = null;
@@ -186,12 +174,7 @@ pub fn syzygyExtendPv(
         // secondary key among moves of equal DTZ.
         stableSortRankedMovesByTbRank(ranked[0..legal_count]);
 
-        const fen_text = buildRootFen(scratch.pos) orelse break;
-        const config = rankMovesAt(scratch.pos, fen_text, chess960, true, ranked[0..legal_count]) catch {
-            std.heap.c_allocator.free(fen_text);
-            break;
-        };
-        std.heap.c_allocator.free(fen_text);
+        const config = rankMovesAt(scratch.pos, true, ranked[0..legal_count]) catch break;
 
         if (!config.root_in_tb) break;
 

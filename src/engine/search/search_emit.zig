@@ -206,13 +206,12 @@ const PvContext = struct {
     root_in_tb: bool,
     multipv: usize,
     show_wdl: u8,
-    chess960: u8,
     nodes: u64,
     tb_hits: u64,
     hashfull: i32,
     elapsed_ms: u64,
 };
-/// Build the per-PV-emit context: root-move span, MultiPV/WDL options, chess960, pool nodes/tbhits,
+/// Build the per-PV-emit context: root-move span, MultiPV/WDL options, pool nodes/tbhits,
 /// TT hashfull and elapsed ms. worker_layout + option + the pool aggregates.
 fn searchCbPvContext(manager: ?*worker_layout.SearchManager, worker: ?*worker_layout.WorkerLayout, threads: *worker_layout.ThreadPool, tt_ptr: *worker_layout.TranspositionTable, out: *PvContext) void {
     const wl = worker.?;
@@ -227,8 +226,6 @@ fn searchCbPvContext(manager: ?*worker_layout.SearchManager, worker: ?*worker_la
     out.multipv = @min(multipv_opt, rm_count);
     out.show_wdl = if (optInt("UCI_ShowWDL") != 0) 1 else 0;
 
-    const root_pos = &wl.root_pos;
-    out.chess960 = if (isChess960(root_pos)) 1 else 0;
     out.nodes = worker_layout.poolNodesSearched(threads);
     // SF: reported tbHits == pool hits + (rootInTB ? rootMoves.size() : 0). Count the root-ranking
     // probes as one hit per root move at emit time.
@@ -259,7 +256,6 @@ fn extendPvSyzygy(ctx: *const PvContext, index: usize, v: i32) i32 {
     // budget, so N reported lines together stay inside the one half-overhead a single line got.
     const res = tb_extend_port.extendPv(
         &wl.root_pos,
-        ctx.chess960,
         &rmv.pv,
         v,
         use_deadline,

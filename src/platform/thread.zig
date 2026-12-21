@@ -23,8 +23,6 @@ const thread_pool = @import("thread_pool.zig");
 const root_move_build = @import("root_move_build");
 const TbConfig = root_move_build.TbConfig;
 const buildRootMoves = root_move_build.buildRootMoves;
-const buildRootFen = root_move_build.buildRootFen;
-const loadPositionSnapshot = root_move_build.loadPositionSnapshot;
 const rootMovesDestroy = root_move_build.rootMovesDestroy;
 
 /// Reinterpret a pool thread slot (SearchThread*) for the sync handshake.
@@ -349,16 +347,7 @@ pub fn startThinking(
         try selected_moves.appendSlice(std.heap.c_allocator, legal_move_buffer[0..legal_move_count]);
     }
 
-    const root_fen_text = buildRootFen(pos) orelse return error.OutOfMemory;
-    defer std.heap.c_allocator.free(root_fen_text);
-    const chess960 = loadPositionSnapshot(pos).is_chess960;
-    const root_setup = try buildRootMoves(
-        std.heap.c_allocator,
-        pos,
-        root_fen_text,
-        chess960,
-        selected_moves.items,
-    );
+    const root_setup = try buildRootMoves(std.heap.c_allocator, pos, selected_moves.items);
     const root_moves = root_setup.root_moves;
     defer rootMovesDestroy(root_moves);
     const tb_config = root_setup.tb_config;

@@ -116,6 +116,9 @@ pub fn buildTbRoot(gpa: std.mem.Allocator, io: Io, bin: []const u8) ![]u8 {
         .{ .label = "KQvK-wtm ", .fen = "4k3/8/8/8/3QK3/8/8/8 w - - 0 1", .depth = 6 },
         .{ .label = "KRvK-wtm ", .fen = "8/8/8/8/8/3k4/8/R2K4 w - - 0 1", .depth = 8 },
         .{ .label = "KPvK-win ", .fen = "8/8/8/8/8/3K4/3P4/3k4 w - - 0 1", .depth = 8 },
+        // Reach the root by moves, not by FEN: one reply repeats a position from before it and
+        // draws, where the tables alone call every reply lost.
+        .{ .label = "KPvK-rept", .fen = "2k5/8/3P4/2K5/8/8/8/8 w - - 0 100 moves c5c6 c8b8 c6b5 b8c8 b5c6 c8b8 c6c5", .depth = 8 },
     };
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(gpa);
