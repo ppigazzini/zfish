@@ -162,7 +162,10 @@ pub fn init(input: TimemanInput) TimemanOutput {
 
     if (input.movestogo == 0) {
         if (original_time_adjust < 0) {
-            original_time_adjust = 0.3272 * @log10(@as(f64, @floatFromInt(time_left))) - 0.4141;
+            // Divide a nodestime budget back to milliseconds first: the constants are fitted
+            // to those, and a node count reads as a far longer clock (upstream a5b0d449b).
+            const time_left_ms = @as(f64, @floatFromInt(time_left)) / @as(f64, @floatFromInt(scale_factor));
+            original_time_adjust = 0.3272 * @log10(time_left_ms) - 0.4141;
         }
 
         const log_time_in_sec =
@@ -410,6 +413,13 @@ test "timeman: a scaled clock under 1 node-ms still yields a finite budget" {
     const out = init(in);
     try std.testing.expect(out.optimum_time >= 1);
     try std.testing.expect(out.maximum_time >= out.optimum_time);
+}
+
+test "timeman: nodestime and the wall clock take the same time adjustment" {
+    const clock = init(base);
+    var in = base;
+    in.npmsec = 600;
+    try std.testing.expectEqual(clock.original_time_adjust, init(in).original_time_adjust);
 }
 
 test "timeman: nodestime converts movetime into nodes" {
