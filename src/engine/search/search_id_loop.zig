@@ -280,9 +280,11 @@ pub fn iterativeDeepening(wl: *worker_layout.WorkerLayout) u8 {
                 // after a repetition for wins, and for losses with drawing chances. Under
                 // MultiPV that can leave the mate scores out of order, so once the search has
                 // proven a mate or mated-in score, rank that line by it (upstream 4c3a14e8d).
+                // Only a completed search proves one: a stopped iteration can leave the move
+                // it was searching at -VALUE_INFINITE, which reads as mated (666af41fc).
                 if (wl.tb_config.root_in_tb) {
                     const searched = &id.root_moves[id.pv_idx.*];
-                    if (!searched.isInexact()) {
+                    if (@atomicLoad(u8, id.stop, .monotonic) == 0 and !searched.isInexact()) {
                         std.debug.assert(!((searched.tb_rank >= 0 and idIsMated(searched.score)) or
                             (searched.tb_rank <= 0 and idIsMate(searched.score))));
                         if (searched.tb_rank > 0 and idIsMate(searched.score)) {

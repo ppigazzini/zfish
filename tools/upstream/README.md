@@ -210,6 +210,10 @@ construct zfish does not have:
 | `298f83a92`, `69777bf72` | upstream's CI workflows. zfish's lanes are its own. |
 | `71f1a50c6` Remove redundant weight permutation | stops permuting the paired int8 rows at load, since the pair's unpacks undo the packus order. zfish never permutes the feature transformer's weights at any tier (`nnue_parse.zig`): its accumulator stores in chunk order, so there is no permutation to drop. |
 | `08e3ce59c`, `a44bf2687`, `e48c70407`, `a8d7774c9`, `80c02495b` | upstream's CI workflows: the signature in the compiler check, iwyu from a container, sharded valgrind, the x86-32 debug build dropped, `make -j$(nproc)`. zfish's lanes are its own. |
+| `24e2040f6`, `ccb6fc895`, `c256bd087`, `b1663e8cc`, `7323f328d`, `97824b177` CI, WASM and Android lanes, and the test harness teardown | upstream's own workflows and `tests/testing.py`. zfish's lanes are its own, and it has no WASM or Android build. |
+| `4c7d9f26c` Remove unneeded parens and braces | C++ punctuation only. |
+| `84eda0641` Remove PP_3Wide::make_index | dead upstream since its AVX512ICL enumeration. `ppMakeIndex` is what every tier here indexes pawn pairs with. |
+| `217b9466d`, `58531ebdc`, `5ba75d65a` shared-memory fixes | the subsystem `fd3c762f` covers, above: zfish has none. |
 
 The parts of `22dfb404` (*miscellaneous cleanups*) that did not need porting: `nodes[n].size() == 0`
 -> `empty()` and `threads.size() == 0` -> `empty()` name a C++ container idiom Zig has no
@@ -380,6 +384,7 @@ stops being a port:
 | `dfdff79ee` | the default net becomes `nn-f12a5c2e781c.nnue` (a warmup-stable-decay schedule with factorised K32H3, threat and pawn-pair inputs). Name only -- same SFNNv20 architecture, so the parser, the layer-stack table and the hash are untouched. Bench 2372188. |
 | `db13f9631` | `static_eval_diff` is 0 unless both plies carry a static eval, so a checked node at or near the root no longer sums the `value_none` sentinel into `opponent_worsening`, the hindsight reduction and `search.evalDiff`. Bench 2447458. |
 | `1fc0bfe23` | `tt.probe` answers `emptyData` for an unoccupied slot whose tag matched, as it does for a miss, so the search and qsearch drop their `tt_hit` ternaries. avx512icl -0.0898%, avx2 -0.0887%, sse41 -0.0619%. |
+| `666af41fc` | the MultiPV tablebase re-rank waits for a completed search: a stopped iteration leaves the line it was searching at `-VALUE_INFINITE`, which read as a proven mated-in score and tripped the assert in a safe build. Instruction-flat. |
 
 **They pay, and that is a separate measurement.** Ablating the hybrid step and the shared
 walk together (both routes off, same node count, so one tree with two amounts of work)
