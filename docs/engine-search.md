@@ -37,7 +37,7 @@ function-pointer seams. For the zones and the module graph, see
 | **Move ordering** | |
 | `movepick.zig` | The staged generator: `initMainStage`/`initProbcutStage`, `nextMove`, the stage selectors, `partialInsertionSort` |
 | `movepick_score.zig` | `MovePickerState`/`MovePickerContext`/`SortEntry`, `scoreList`, `scoreValue` |
-| `movepick_sort_avx512.zig` | `MoveSorter` — the AVX512F+AVX512DQ vector fast path for `partialInsertionSort`'s leading run |
+| `movepick_sort_avx512.zig` | `MoveSorter` — the AVX512F+AVX512DQ vector fast path for `partialInsertionSort`'s leading run — and `routeQuiets`, the one-pass quiet sort at avx512icl |
 | `movepick_history.zig` | The typed row/page views over the history tables and their read helpers |
 | **Tables** | |
 | `history.zig` | The history *writers*: `updateAllStats`, `updateQuietHistories*`, `updateContinuationHistories`, `updateCorrectionHistory`, `setContHist`, and the per-iteration decay/clear |
@@ -339,6 +339,15 @@ lane at offset 0, `value` as the lane at offset 4 — a plain struct sorts by
 descending alignment and puts `value` first) and why the module carries its own
 cross-check test against an independent scalar reference, not just against
 `partialInsertionSort` itself.
+
+At `use_route` (VBMI + VBMI2 as well, so avx512icl) a quiet list of 2 to 64 moves skips
+both and goes through `routeQuiets`, upstream's `route_quiets`. It works out where every
+entry ends up before writing any. The moves at or above the limit become keys
+`64 * score - index`, which a bitonic network sorts into the insertion sort's order, ties
+included. The rest follow the chain of slots the scalar pass drags them along, which six
+compositions of a 64-byte map resolve. Moves and scores then come from registers, in blocks
+of 16 stored unmasked: like the move generator's, the store relies on the 256-entry buffer
+always having headroom past the 218 moves a position can yield.
 
 `movepick_score.scoreList` scores a whole generated list in one pass, specialized at
 comptime on the kind (`captures` / `quiets` / `evasions`):

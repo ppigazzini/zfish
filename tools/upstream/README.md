@@ -396,6 +396,7 @@ stops being a port:
 | `64e2b0cea` | upstream adds UCI output tests. The transcript matrix already covered most of them; it gains the two it lacked, `MultiPV` past the legal moves and `UCI_ShowWDL` on and off. |
 | `5898814ff` | the tablebase PV extension could walk forever with `Syzygy50MoveRule` off, playing a drawn line nothing ended. It now stops on a best move that only draws, and `TbConfig.dtz_ranked` says whether DTZ or the WDL fallback ranked the moves. Its `tbprobe.cpp` half is `deebde71`, already here. |
 | `4931c71da` Unify common logic in main search and qsearch | stand pat stores its eval-only entry with no bound, the move loop tests `value < beta` first, and the fail-high smoothing tests the decisive score first. avx512icl -0.0079%, avx2 -0.0054%, sse41 -0.0037%. |
+| `84420a41c`, `6b78dea35` | quiets of 2 to 64 moves are sorted in one pass on avx512icl (`movepick_sort_avx512.routeQuiets`); -0.5398% retired instructions there, identical machine code at avx2 and sse41 |
 
 **They pay, and that is a separate measurement.** Ablating the hybrid step and the shared
 walk together (both routes off, same node count, so one tree with two amounts of work)

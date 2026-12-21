@@ -187,9 +187,9 @@ guaranteed memory layout — consume it with `@select`/`@reduce`, never `@bitCas
 **No portable equivalent, so declare it — and then measure whether it pays per tier.**
 `_mm512_maskz_compress_epi16` / `_epi32` and `_mm512_mask_compressstoreu_epi16`
 (`vpcompress`) have no Zig builtin and no pattern LLVM infers, so reaching them needs a
-declared intrinsic like the dot-product ones above. Four sites declare one:
-`nnue_nnz.zig`, `nnue_feature_write_avx512.zig`, `threats_write_avx512.zig` and
-`movegen_splat_avx512.zig`. Upstream uses
+declared intrinsic like the dot-product ones above. These files declare one:
+`nnue_nnz.zig`, `nnue_feature_write_avx512.zig`, `threats_write_avx512.zig`,
+`movegen_splat_avx512.zig` and `movepick_sort_avx512.zig`. Upstream uses
 `vpcompress` to compact its non-zero-chunk indices into a flat `u16` list on AVX-512, and
 `nnue_nnz.zig` ships **both** shapes behind `use_nnz_index_list` (`avx512vnni` AND
 `avx512vbmi2`): the index list where the compress can be paid for, the `@ctz`-popped bitset

@@ -139,6 +139,11 @@ pub fn partialInsertionSort(entries: [*]SortEntry, count: usize, limit: i32) voi
     if (count <= 1)
         return;
 
+    if (comptime movepick_sort_avx512.use_route) {
+        if (count <= movepick_sort_avx512.route_max)
+            return movepick_sort_avx512.routeQuiets(entries, count, limit);
+    }
+
     var sorted_end: usize = 0;
     var scan: usize = 0;
 
