@@ -484,6 +484,27 @@ position startpos
 go depth 7
 quit
 '
+# Cap the lines at the legal moves: startpos has twenty (upstream 64e2b0cea).
+run_case 'MultiPV past the legal moves' '# hold 20
+setoption name Threads value 1
+setoption name MultiPV value 30
+position startpos
+go depth 1
+'
+# Print the `wdl` triple only while the option is on (upstream 64e2b0cea).
+run_case 'UCI_ShowWDL on' '# hold 20
+setoption name Threads value 1
+setoption name UCI_ShowWDL value true
+position startpos
+go depth 5
+'
+run_case 'UCI_ShowWDL on, then off' '# hold 20
+setoption name Threads value 1
+setoption name UCI_ShowWDL value true
+setoption name UCI_ShowWDL value false
+position startpos
+go depth 5
+'
 
 printf 'root currmove announcement\n'
 # `info depth D currmove M currmovenumber N` (search_emit.zig:167) is printed by no other gate

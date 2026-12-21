@@ -390,6 +390,7 @@ stops being a port:
 | `7021e3fc1` | internal iterative reduction no longer exempts the followed PV. Bench 2253975. |
 | `990f6b281` | `network_parse.readHeader` steps over the net description instead of storing 256 bytes of it that nothing read; the length is still bounded by the file. `evalFileContentHash` and the `networkSetLoadedState` stub, which took it and had no caller, go too. |
 | `a5b0d449b` | under nodestime `original_time_adjust` takes `time_left` in milliseconds, not nodes, so both clocks read the same adjustment. Moves the nodestime golden, not the bench. |
+| `64e2b0cea` | upstream adds UCI output tests. The transcript matrix already covered most of them; it gains the two it lacked, `MultiPV` past the legal moves and `UCI_ShowWDL` on and off. |
 
 **They pay, and that is a separate measurement.** Ablating the hybrid step and the shared
 walk together (both routes off, same node count, so one tree with two amounts of work)
