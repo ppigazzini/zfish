@@ -35,8 +35,6 @@ pub fn detectArchFromCpu(cpu: std.Target.Cpu) []const u8 {
     if (!znver12 and hasX86(cpu, .bmi2)) return "x86-64-bmi2";
     if (hasX86(cpu, .avx2)) return "x86-64-avx2";
     if (hasAllX86(cpu, &.{ .sse4_1, .popcnt })) return "x86-64-sse41-popcnt";
-    if (hasX86(cpu, .ssse3)) return "x86-64-ssse3";
-    if (hasX86(cpu, .sse3) and hasX86(cpu, .popcnt)) return "x86-64-sse3-popcnt";
     return "x86-64";
 }
 
@@ -72,6 +70,13 @@ test "Zen2 is excluded from the bmi2 tier -> falls to avx2" {
 test "SSE4.1 + POPCNT only -> sse41-popcnt" {
     const cpu = x86Cpu(&std.Target.x86.cpu.x86_64, &.{ .sse4_1, .popcnt, .sse3 });
     try std.testing.expectEqualStrings("x86-64-sse41-popcnt", detectArchFromCpu(cpu));
+}
+
+test "anything short of SSE4.1 + POPCNT -> generic x86-64 (upstream e3eb46621)" {
+    const core2 = x86Cpu(&std.Target.x86.cpu.core2, &.{ .sse3, .ssse3 });
+    try std.testing.expectEqualStrings("x86-64", detectArchFromCpu(core2));
+    const k10 = x86Cpu(&std.Target.x86.cpu.amdfam10, &.{ .sse3, .popcnt });
+    try std.testing.expectEqualStrings("x86-64", detectArchFromCpu(k10));
 }
 
 test "baseline x86_64 -> generic x86-64" {

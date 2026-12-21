@@ -56,38 +56,7 @@ pub fn archConfigFor(arch_name: []const u8) ArchConfig {
             }),
         };
 
-    if (std.mem.eql(u8, arch_name, "x86-64-sse3-popcnt"))
-        return .{
-            .name = "x86-64-sse3-popcnt",
-            .flags = &.{ "-msse", "-msse2", "-msse3", "-mpopcnt" },
-            .macros = &.{
-                .{ .name = "USE_SSE2", .value = "1" },
-                .{ .name = "USE_POPCNT", .value = "1" },
-            },
-            .target_features = std.Target.x86.featureSet(&.{
-                .sse2,
-                .sse3,
-                .popcnt,
-            }),
-        };
-
-    if (std.mem.eql(u8, arch_name, "x86-64-ssse3"))
-        return .{
-            .name = "x86-64-ssse3",
-            .flags = &.{ "-msse", "-msse2", "-mssse3" },
-            .macros = &.{
-                .{ .name = "USE_SSE2", .value = "1" },
-                .{ .name = "USE_SSSE3", .value = "1" },
-            },
-            .target_features = std.Target.x86.featureSet(&.{
-                .sse2,
-                .sse3,
-                .ssse3,
-            }),
-        };
-
-    if (std.mem.eql(u8, arch_name, "x86-64-modern") or
-        std.mem.eql(u8, arch_name, "x86-64-sse41-popcnt"))
+    if (std.mem.eql(u8, arch_name, "x86-64-sse41-popcnt"))
         return .{
             .name = "x86-64-sse41-popcnt",
             .flags = &.{
