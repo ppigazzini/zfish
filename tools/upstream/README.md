@@ -378,6 +378,7 @@ stops being a port:
 | `5266764b1` | `export_net` answers `No embedded network to export`, as upstream's embedding-off build does; the writer, the `export-net` golden and arch-determinism's round-trip go with it. |
 | `702af649a` | the material key reads through `zobrist.material`, upstream's `Zobrist::material` (-0.0022% sse41, -0.0042% avx512icl), and the registry takes a table's home bucket from bits 1-12, above the side-to-move bit (`registry.homeBucket`; -0.0075% on a probing workload). The registry's probe wraps, so the old even-bucket start never overran here as upstream's could; it lengthened every chain. |
 | `dfdff79ee` | the default net becomes `nn-f12a5c2e781c.nnue` (a warmup-stable-decay schedule with factorised K32H3, threat and pawn-pair inputs). Name only -- same SFNNv20 architecture, so the parser, the layer-stack table and the hash are untouched. Bench 2372188. |
+| `db13f9631` | `static_eval_diff` is 0 unless both plies carry a static eval, so a checked node at or near the root no longer sums the `value_none` sentinel into `opponent_worsening`, the hindsight reduction and `search.evalDiff`. Bench 2447458. |
 
 **They pay, and that is a separate measurement.** Ablating the hybrid step and the shared
 walk together (both routes off, same node count, so one tree with two amounts of work)

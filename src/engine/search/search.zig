@@ -328,8 +328,8 @@ pub fn qsearchFailHighBlend(best_value: i32, beta: i32) i32 {
 /// Order quiets by static-eval difference (search(), after the moves_loop check
 /// guard): clamp the negated sum of the previous and current static evals into
 /// [-191, 177] and bias by 60. The caller scales it (*10, *14) into history.
-pub fn evalDiff(prev_static_eval: i32, static_eval: i32) i32 {
-    return @max(@as(i32, -191), @min(@as(i32, 177), -(prev_static_eval + static_eval))) + 60;
+pub fn evalDiff(static_eval_diff: i32) i32 {
+    return @max(@as(i32, -191), @min(@as(i32, 177), -static_eval_diff)) + 60;
 }
 
 /// Compute the qsearch futility base = static eval plus a fixed margin. The move loop later

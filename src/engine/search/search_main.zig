@@ -245,12 +245,15 @@ pub fn searchImpl(ctx: *const QCtx, pos_ptr: *Position, ss_ptr: *SearchStack, al
         tt.entrySave(writer, pos_key, q_value_none, @intFromBool(ss.tt_pv), q_bound_none, q_depth_unsearched, q_depth_none, 0, unadjusted_static_eval, ctx.generation);
     }
 
+    // Sum the two evals only when both are set: near a root in check the sentinel would
+    // otherwise be summed as a huge eval (upstream db13f9631).
+    const static_eval_diff: i32 = if (qIsValid(ss1.static_eval) and qIsValid(ss.static_eval)) ss1.static_eval + ss.static_eval else 0;
     var improving = ss.static_eval > ss2.static_eval;
-    const opponent_worsening = ss.static_eval > -ss1.static_eval;
+    const opponent_worsening = static_eval_diff > 0;
 
     // Apply the hindsight reduction adjustments.
     if (prior_reduction >= 3 and !opponent_worsening) depth += 1;
-    if (prior_reduction >= 2 and depth >= 2 and ss.static_eval + ss1.static_eval > 166) depth -= 1;
+    if (prior_reduction >= 2 and depth >= 2 and static_eval_diff > 166) depth -= 1;
 
     // Step 6. Cut off early on the TT (non-PV). Test the value for validity on every
     // path, not just on a miss: probeTable reads a cluster no lock protects, so a
@@ -310,7 +313,7 @@ pub fn searchImpl(ctx: *const QCtx, pos_ptr: *Position, ss_ptr: *SearchStack, al
     if (!ss.in_check) {
         // Order quiets by static-eval difference.
         if (moveIsOk(ss1.current_move) and !ss1.in_check and !prior_capture) {
-            const eval_diff = search.evalDiff(ss1.static_eval, ss.static_eval);
+            const eval_diff = search.evalDiff(static_eval_diff);
             statsUpdate(&w.main_history[@as(usize, us ^ 1) * hist_uint16 + ss1.current_move], eval_diff * 10, main_history_limit);
             if (!tt_hit and (pos.board[@intCast(prev_sq)] & 7) != pawn_pt and moveTypeOf(ss1.current_move) != q_mt_promotion) {
                 const psq: u8 = @intCast(prev_sq);
