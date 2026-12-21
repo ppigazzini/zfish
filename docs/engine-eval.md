@@ -16,7 +16,7 @@ for the same position.
 | `network.zig` | the `Network` handle, the `load`/`save`/`verify` entry points and the directory search; re-exports the inference surface |
 | `network_parse.zig` | the READER: the file header, the layer-stack table, the feature transformer, the layer stacks — everything that walks an untrusted `.nnue` into the live weights. Split from `network.zig` on the 500-line lint along the seam that file already had, so what remains there is the option-facing face |
 | `nnue_parse.zig` | the `.nnue` byte format: the little-endian sections that write each blob region at the offset `nnue_dimensions.zig` owns, `weightIndexScrambled` |
-| `nnue_weight_storage.zig` | the weight arenas (`ftStorage`, `layerStorage`), the loaded net's layer-stack table (`LayerStackTable`) and the loaded-net identity (`nnCurrent`, `nnDescription`) |
+| `nnue_weight_storage.zig` | the weight arenas (`ftStorage`, `layerStorage`), the loaded net's layer-stack table (`LayerStackTable`) and the loaded net's name (`nnCurrent`) |
 | `nnue_hash.zig` | the net-identity hashes: `hashBytes` (MurmurHash2-64A), the feature-transformer / architecture / network hash values, and the content hashes |
 | **feature transformer** | |
 | `nnue_feature.zig` | the FullThreats feature set and K32H3 indexing: `halfMakeIndex`, `halfBlock`, `fullMakeIndex`, the changed/active index lists (including the both-perspectives producer), and the refresh predicates; re-exports the PP_3Wide surface |
@@ -47,7 +47,8 @@ for the same position.
 ## The network
 
 A net file is a flat binary: a 12-byte header (`u32` version, `u32` structure hash,
-`u32` description length) followed by the description, the layer-stack table, the
+`u32` description length) followed by the description — free text, bounded and stepped
+over, never stored — the layer-stack table, the
 feature-transformer blob, and then one blob per STORED layer stack. `network_parse.zig`
 pins the version (`network_version = 0x6A448AFA`) and, in `loadNetworkBytes`, rejects any
 file whose structure hash differs from `nnue_hash.networkHashValue()` — the hash is derived

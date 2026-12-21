@@ -243,15 +243,6 @@ fn sharedStateInsertHistory(shared_state: *const anyopaque, numa_config: *const 
 }
 /// Note that the embedded net is an unconditional 1-byte {0x0} stub; loadNetworkBytes
 /// fails on it and falls back to the on-disk EvalFile (bench validates the file net).
-/// Keep set_loaded_state a no-op: the load owns the EvalFile state (nn_current/
-/// nn_description, set just before these calls), so there is nothing more to record.
-fn networkSetLoadedState(network: *anyopaque, current_name_ptr: [*]const u8, current_name_len: usize, description_ptr: [*]const u8, description_len: usize) void {
-    _ = network;
-    _ = current_name_ptr;
-    _ = current_name_len;
-    _ = description_ptr;
-    _ = description_len;
-}
 /// Keep the read-blob fns no-ops: weights are served from storage, so discard the
 /// parse result.
 fn networkLayerReadBlob(network: *anyopaque, bucket: usize, data_ptr: [*]const u8, data_len: usize) usize {

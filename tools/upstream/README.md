@@ -388,6 +388,7 @@ stops being a port:
 | `e3eb46621` | `x86-64-modern`, `x86-64-ssse3` and `x86-64-sse3-popcnt` are retired: `-Darch=` refuses them, and `native` resolves a CPU short of SSE4.1 + POPCNT to `x86-64`. `paired_widening` and `WeightRows` go with the one tier that compiled them; every remaining tier emits the same instructions. |
 | `42688830e` | a `NumaPolicy` string naming a CPU this system does not have is refused whole. `numa/online.zig` reads the online list with the process affinity ignored (`/sys/devices/system/cpu/online`, the processor groups on Windows), so a pinned process may still name a CPU outside its mask. The range loop never wrapped here. |
 | `7021e3fc1` | internal iterative reduction no longer exempts the followed PV. Bench 2253975. |
+| `990f6b281` | `network_parse.readHeader` steps over the net description instead of storing 256 bytes of it that nothing read; the length is still bounded by the file. `evalFileContentHash` and the `networkSetLoadedState` stub, which took it and had no caller, go too. |
 
 **They pay, and that is a separate measurement.** Ablating the hybrid step and the shared
 walk together (both routes off, same node count, so one tree with two amounts of work)

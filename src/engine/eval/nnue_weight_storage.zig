@@ -52,33 +52,24 @@ pub fn storedLayerStacks() usize {
     return layer_stack_table.stored;
 }
 
-/// Track the loaded-net identity: the current EvalFile name, its description, and the
-/// initialized flag. The load path owns these.
+/// Track the loaded-net identity: the current EvalFile name and the initialized flag. The
+/// load path owns these.
 var nn_initialized: bool = false;
 var nn_current: [256]u8 = undefined;
 var nn_current_len: usize = 0;
-var nn_description: [256]u8 = undefined;
-var nn_description_len: usize = 0;
 
 pub fn nnCurrent() []const u8 {
     return nn_current[0..nn_current_len];
-}
-
-pub fn nnDescription() []const u8 {
-    return nn_description[0..nn_description_len];
 }
 
 pub fn markInitialized() void {
     nn_initialized = true;
 }
 
-pub fn setLoadedState(current: []const u8, description: []const u8) void {
+pub fn setLoadedState(current: []const u8) void {
     const cl = @min(current.len, nn_current.len);
     @memcpy(nn_current[0..cl], current[0..cl]);
     nn_current_len = cl;
-    const dl = @min(description.len, nn_description.len);
-    @memcpy(nn_description[0..dl], description[0..dl]);
-    nn_description_len = dl;
 }
 
 pub fn equalCurrentName(target: []const u8) bool {

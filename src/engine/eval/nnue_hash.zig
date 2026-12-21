@@ -167,16 +167,6 @@ pub fn networkHashValue() u32 {
     return featureTransformerHashValue() ^ architectureHashValue() ^ layer_stack_table_hash;
 }
 
-/// Compute the eval-file identity hash (matches upstream): combine the byte hashes of
-/// defaultName, current, and netDescription (each a fixed string).
-pub fn evalFileContentHash(default_name: []const u8, current: []const u8, description: []const u8) usize {
-    var h: usize = 0;
-    hashCombine(&h, @intCast(hashBytes(default_name)));
-    hashCombine(&h, @intCast(hashBytes(current)));
-    hashCombine(&h, @intCast(hashBytes(description)));
-    return h;
-}
-
 const testing = std.testing;
 
 test "hashBytes matches a known MurmurHash2-64A vector" {

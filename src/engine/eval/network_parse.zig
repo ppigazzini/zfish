@@ -33,11 +33,6 @@ fn layerWeightsBytes(idx: usize) usize {
     return weight_storage.layer_weights_bytes[idx];
 }
 
-const Header = struct {
-    hash_value: u32,
-    description: []const u8,
-};
-
 /// Report a load that failed AFTER it began overwriting the live weights, and stop naming the
 /// net it replaced.
 ///
@@ -53,7 +48,7 @@ const Header = struct {
 /// Clearing it makes the record true. The engine then either reloads on the next selection or
 /// refuses to search, which are the two states this seam already knows how to be in.
 fn clearLoadedAfterPartialWrite() bool {
-    setLoadedState("", "");
+    setLoadedState("");
     return false;
 }
 
@@ -62,8 +57,8 @@ pub fn loadNetworkBytes(bytes: []const u8, current_name: []const u8) bool {
     // Nothing below has written yet, so a net rejected here leaves the previous one intact and
     // correctly named. Do NOT clear on these two: a bad `setoption EvalFile` would then take a
     // working engine down with it.
-    const header = readHeader(bytes, &offset) orelse return false;
-    if (header.hash_value != nnue_hash.networkHashValue()) {
+    const hash_value = readHeader(bytes, &offset) orelse return false;
+    if (hash_value != nnue_hash.networkHashValue()) {
         return false;
     }
     // The table is read into a local and installed only once the whole file has parsed, so
@@ -86,14 +81,16 @@ pub fn loadNetworkBytes(bytes: []const u8, current_name: []const u8) bool {
     }
 
     weight_storage.setLayerStackTable(&table);
-    setLoadedState(current_name, header.description);
+    setLoadedState(current_name);
     // Trust the parse as the sole source of weights; correctness is verified end-to-end
     // by the eval gates (bench / search-parity), and the offset==bytes.len check above
     // verifies the consumed-byte count.
     return true;
 }
 
-fn readHeader(bytes: []const u8, offset: *usize) ?Header {
+/// Read the header and return the architecture hash the file commits to. A free-text
+/// description follows, which nothing reads: bound it, then step over it (upstream 990f6b281).
+fn readHeader(bytes: []const u8, offset: *usize) ?u32 {
     const version = readU32Le(bytes, offset) orelse return null;
     const hash_value = readU32Le(bytes, offset) orelse return null;
     const description_len_u32 = readU32Le(bytes, offset) orelse return null;
@@ -106,9 +103,8 @@ fn readHeader(bytes: []const u8, offset: *usize) ?Header {
         return null;
     }
 
-    const description = bytes[offset.* .. offset.* + description_len];
     offset.* += description_len;
-    return .{ .hash_value = hash_value, .description = description };
+    return hash_value;
 }
 
 /// Read the layer-stack table that follows the header -- upstream's read_parameters
@@ -283,12 +279,12 @@ test "a load that half-overwrote the live net stops reporting the one it replace
     // first thing that writes.
     try appendLayerStackTable(&blob, a, &oneStackTable());
 
-    setLoadedState("previous.nnue", "the net that was loaded");
+    setLoadedState("previous.nnue");
     try std.testing.expect(!loadNetworkBytes(blob.items, "half.nnue"));
     try std.testing.expectEqualStrings("", nnCurrent());
 
     // A refused table has written nothing either.
-    setLoadedState("previous.nnue", "the net that was loaded");
+    setLoadedState("previous.nnue");
     blob.items[12 + desc.len] ^= 1; // the table's tag
     try std.testing.expect(!loadNetworkBytes(blob.items, "bad-table.nnue"));
     try std.testing.expectEqualStrings("previous.nnue", nnCurrent());
@@ -297,12 +293,12 @@ test "a load that half-overwrote the live net stops reporting the one it replace
     // The other half of the contract: a net refused BEFORE anything is written must leave the
     // previous one named, because it is still live and still correct. A bad `setoption
     // EvalFile` must not take a working engine down with it.
-    setLoadedState("previous.nnue", "the net that was loaded");
+    setLoadedState("previous.nnue");
     writeU32LeInto(blob.items[4..8], nnue_hash.networkHashValue() ^ 1); // wrong hash
     try std.testing.expect(!loadNetworkBytes(blob.items, "wrong-hash.nnue"));
     try std.testing.expectEqualStrings("previous.nnue", nnCurrent());
 
-    setLoadedState("", "");
+    setLoadedState("");
 }
 
 /// Build the smallest valid table: key 0 stored, every other key falling back onto it.

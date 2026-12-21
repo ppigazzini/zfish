@@ -168,7 +168,6 @@ pub fn verify(requested_path: []const u8) VerifyResult {
 /// storage, which live in the nnue_weight_storage leaf now (shared owner for the
 /// inference and I/O paths), so the call sites here stay unqualified.
 const nnCurrent = weight_storage.nnCurrent;
-const nnDescription = weight_storage.nnDescription;
 const markInitialized = weight_storage.markInitialized;
 const setLoadedState = weight_storage.setLoadedState;
 const equalCurrentName = weight_storage.equalCurrentName;
