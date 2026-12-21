@@ -187,12 +187,12 @@ pub fn qsearchImpl(ctx: *const QCtx, pos_ptr: *Position, ss_ptr: *SearchStack, a
     const probe = tt.probeTable(ctx.table, ctx.cluster_count, pos_key, ctx.generation, q_depth_none);
     const tt_hit = probe.found != 0;
     ss.tt_hit = tt_hit;
-    const tt_move: u16 = if (tt_hit) probe.data.move16 else 0;
-    const tt_value: i32 = if (tt_hit) search.valueFromTt(probe.data.value16, ss.ply, pos.st.rule50) else q_value_none;
+    std.debug.assert(tt_hit or (probe.data.move16 == 0 and probe.data.value16 == q_value_none));
+    const tt_move: u16 = probe.data.move16;
+    const tt_value: i32 = search.valueFromTt(probe.data.value16, ss.ply, pos.st.rule50);
     const tt_depth: i32 = probe.data.depth;
     const tt_bound: u8 = probe.data.bound;
     const tt_eval: i32 = probe.data.eval16;
-    const pv_hit = tt_hit and probe.data.is_pv != 0;
     const writer = probe.writer_ptr;
 
     if (!pv_node and tt_depth >= q_depth_qs and qIsValid(tt_value) and
@@ -327,7 +327,7 @@ pub fn qsearchImpl(ctx: *const QCtx, pos_ptr: *Position, ss_ptr: *SearchStack, a
 
     // Step 10. Save to the transposition table. The static eval is stored as it was BEFORE
     // correction history adjusted it.
-    tt.entrySave(writer, pos_key, search.valueToTt(best_value, ss.ply), @intFromBool(pv_hit), if (best_value >= beta) q_bound_lower else q_bound_upper, q_depth_qs, q_depth_none, best_move, unadjusted_static_eval, ctx.generation);
+    tt.entrySave(writer, pos_key, search.valueToTt(best_value, ss.ply), probe.data.is_pv, if (best_value >= beta) q_bound_lower else q_bound_upper, q_depth_qs, q_depth_none, best_move, unadjusted_static_eval, ctx.generation);
 
     return best_value;
 }

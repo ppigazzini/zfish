@@ -211,13 +211,13 @@ pub fn searchImpl(ctx: *const QCtx, pos_ptr: *Position, ss_ptr: *SearchStack, al
     const probe = tt.probeTable(ctx.table, ctx.cluster_count, pos_key, ctx.generation, q_depth_none);
     const tt_hit = probe.found != 0;
     ss.tt_hit = tt_hit;
-    const tt_move: u16 = if (root_node) rootTtMove(ctx) else if (tt_hit) probe.data.move16 else 0;
-    const tt_value: i32 = if (tt_hit) search.valueFromTt(probe.data.value16, ss.ply, pos.st.rule50) else q_value_none;
+    std.debug.assert(tt_hit or (probe.data.move16 == 0 and probe.data.value16 == q_value_none));
+    const tt_move: u16 = if (root_node) rootTtMove(ctx) else probe.data.move16;
+    const tt_value: i32 = search.valueFromTt(probe.data.value16, ss.ply, pos.st.rule50);
     const tt_depth: i32 = probe.data.depth;
     const tt_bound: u8 = probe.data.bound;
     const tt_eval: i32 = probe.data.eval16;
-    const tt_is_pv = tt_hit and probe.data.is_pv != 0;
-    ss.tt_pv = if (excluded_move != 0) ss.tt_pv else (pv_node or tt_is_pv);
+    ss.tt_pv = if (excluded_move != 0) ss.tt_pv else (pv_node or probe.data.is_pv != 0);
     const tt_capture = tt_move != 0 and captureStage(pos, tt_move);
     const writer = probe.writer_ptr;
 

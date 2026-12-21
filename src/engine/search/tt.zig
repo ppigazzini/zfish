@@ -321,11 +321,11 @@ pub fn probe(
         comptime std.debug.assert(key_bits == 21);
         const entry = &cluster.entry[(@ctz(matches) >> 4) - 1];
         const depth8 = rlx(u8, &entry.depth8);
-        return .{
-            .found = if (depth8 != 0) 1 else 0,
-            .writer_ptr = entry,
-            .data = entryRead(entry, depth_none, depth8),
-        };
+        if (depth8 != 0) return .{ .found = 1, .writer_ptr = entry, .data = entryRead(entry, depth_none, depth8) };
+
+        // Answer the empty data for an unoccupied slot whose tag matched, as a miss does, so
+        // no caller has to test `found` before it reads a field (upstream 1fc0bfe23).
+        return .{ .found = 0, .writer_ptr = entry, .data = emptyData(depth_none) };
     }
 
     // Carry the running minimum's score rather than re-reading the incumbent's two fields at
@@ -342,18 +342,12 @@ pub fn probe(
         }
     }
 
-    return .{
-        .found = 0,
-        .writer_ptr = replace,
-        .data = .{
-            .move16 = 0,
-            .value16 = value_none,
-            .eval16 = value_none,
-            .depth = depth_none,
-            .bound = 0,
-            .is_pv = 0,
-        },
-    };
+    return .{ .found = 0, .writer_ptr = replace, .data = emptyData(depth_none) };
+}
+
+/// Return what a probe that found no occupied entry reads: no move, no value, no bound.
+inline fn emptyData(depth_none: i32) TtReadOutput {
+    return .{ .move16 = 0, .value16 = value_none, .eval16 = value_none, .depth = depth_none, .bound = 0, .is_pv = 0 };
 }
 
 /// Probe the sized table. Contract: the table exists and cluster_count > 0 -- every
@@ -437,6 +431,13 @@ test "tt: the probe matches the first of three 21-bit tags, and a store rewrites
     try std.testing.expectEqual(@as(u16, 0x456), hit_a.data.move16);
     // A key that agrees in the low 21 bits is the same tag: a collision, as upstream.
     try std.testing.expectEqual(&cluster.entry[1], probe(&cluster, key_c, 0, -3).writer_ptr);
+
+    // Penalise slot 1 down to unoccupied: its tag still matches, and it answers empty data.
+    entryPenalize(&cluster.entry[1], 9);
+    const drained = probe(&cluster, key_a, 0, -3);
+    try std.testing.expectEqual(@as(u8, 0), drained.found);
+    try std.testing.expectEqual(&cluster.entry[1], drained.writer_ptr);
+    try std.testing.expectEqual(emptyData(-3), drained.data);
 }
 
 test "tt: depth penalty saturates at 0 instead of wrapping" {
