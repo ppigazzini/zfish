@@ -8,12 +8,16 @@
 // Mirror upstream Position::update_piece_threats: the (attacker, attacked) pairs recorded
 // here are exactly those the feature indexer encodes, so the filters are not an
 // approximation -- rejecting the rest early is what upstream does too.
+//
+// At avx512icl the updates run in ray space instead (threats_rayspace_avx512.zig), and the
+// walk below is the path of every tier under it.
 
+const std = @import("std");
 const build_options = @import("build_options");
 const bitboard = @import("bitboard");
 const board_core = @import("board_core");
 const position_types = @import("position_types");
-const threats_write_avx512 = @import("threats_write_avx512.zig");
+const threats_rayspace_avx512 = @import("threats_rayspace_avx512.zig");
 
 const Position = position_types.Position;
 const DirtyThreats = position_types.DirtyThreats;
@@ -28,6 +32,9 @@ const color_white = board_core.color_white;
 const color_black = board_core.color_black;
 const sqBb = board_core.sqBb;
 const pawnAttacks = board_core.pawnAttacks;
+
+/// Take the ray-space path. The recording ablation keeps the scalar one, which it compiles out.
+pub const use_rayspace = threats_rayspace_avx512.available and !build_options.no_threat_record;
 
 fn addDirtyThreat(dts: *DirtyThreats, comptime put_piece: bool, pc: u8, threatened: u8, s: u8, threatened_sq: u8) void {
     const data: u32 = (@as(u32, @intFromBool(put_piece)) << 31) |
@@ -92,6 +99,13 @@ pub fn updatePieceThreats(
     dts: *DirtyThreats,
     no_rays: u64,
 ) void {
+    if (comptime use_rayspace) {
+        // A move and a swap record through their own entry points, so only a put or a remove
+        // comes here, and neither leaves a ray out.
+        comptime std.debug.assert(compute_ray);
+        std.debug.assert(no_rays == std.math.maxInt(u64));
+        return threats_rayspace_avx512.updateOnPiece(put_piece, &pos.board, pc, s, dts);
+    }
     updatePieceThreatsRays(compute_ray, pos, pc, put_piece, s, dts, no_rays, threatRays(pos, s));
 }
 
@@ -193,44 +207,22 @@ pub fn updatePieceThreatsRays(
     // Apply can_slider_threat in bitboard form: a threatened queen only counts against a queen.
     const direct_sliders = if (pt == queen_pt) sliders & pos.by_type_bb[queen_pt] else sliders;
 
-    if (comptime threats_write_avx512.use_avx512_threats) {
-        // Outgoing: PC on S threatens the piece on each square of `threatened`. The
-        // template fixes add/pc/pc_sq; the threatened square and piece vary
-        // (upstream position.cpp:1269).
-        const outgoing_template: u32 = (@as(u32, @intFromBool(put_piece)) << 31) |
-            (@as(u32, pc) << 20) | @as(u32, s);
-        threats_write_avx512.writeMultipleDirties(pos, threatened, outgoing_template, 8, 16, dts);
+    while (threatened != 0) {
+        const tsq: u8 = @intCast(@ctz(threatened));
+        threatened &= threatened - 1;
+        addDirtyThreat(dts, put_piece, pc, pos.board[tsq], s, tsq);
+    }
 
-        // Incoming: the piece on each square threatens PC on S. Fold the direct
-        // sliders in HERE, unconditionally (not only on the !compute_ray branch the
-        // scalar path below takes), and tell processSliders not to emit them again --
-        // the control-flow half of this port, matching upstream position.cpp:1273/1293.
-        const all_attackers = direct_sliders | incoming;
-        const incoming_template: u32 = (@as(u32, @intFromBool(put_piece)) << 31) |
-            (@as(u32, pc) << 16) | (@as(u32, s) << 8);
-        threats_write_avx512.writeMultipleDirties(pos, all_attackers, incoming_template, 0, 20, dts);
-
-        if (compute_ray) {
-            processSliders(pos, dts, sliders, s, pc, put_piece, no_rays, slider_attacks, occupied_no_k, false);
-        }
+    if (compute_ray) {
+        processSliders(pos, dts, sliders, s, pc, put_piece, no_rays, slider_attacks, occupied_no_k, true);
     } else {
-        while (threatened != 0) {
-            const tsq: u8 = @intCast(@ctz(threatened));
-            threatened &= threatened - 1;
-            addDirtyThreat(dts, put_piece, pc, pos.board[tsq], s, tsq);
-        }
+        incoming |= direct_sliders;
+    }
 
-        if (compute_ray) {
-            processSliders(pos, dts, sliders, s, pc, put_piece, no_rays, slider_attacks, occupied_no_k, true);
-        } else {
-            incoming |= direct_sliders;
-        }
-
-        while (incoming != 0) {
-            const src_sq: u8 = @intCast(@ctz(incoming));
-            incoming &= incoming - 1;
-            addDirtyThreat(dts, put_piece, pos.board[src_sq], pc, src_sq, s);
-        }
+    while (incoming != 0) {
+        const src_sq: u8 = @intCast(@ctz(incoming));
+        incoming &= incoming - 1;
+        addDirtyThreat(dts, put_piece, pos.board[src_sq], pc, src_sq, s);
     }
 }
 

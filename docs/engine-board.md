@@ -30,7 +30,7 @@ other leaves, so the board graph is a DAG with `position` at its root.
 | `bitboard.zig` | the runtime magic-bitboard slider tables, the `bothAttacks` dispatch and `bothAttacksMagic`, leaper and pseudo-attack tables, `between` / `line` / `rayPass` / `diag` / `antiDiag` |
 | `bitboard_dual.zig` | the AVX2 dual-hyperbola-quintessence path: `DualMagic`, `dual_magics`, `rank_attacks`, `initDualMagics`, `bothAttacksAvx2`, and the `use_avx2` / `use_gfni_rank` tier gates |
 | `move_do_pieces.zig` | the board mutators — `putPiece` / `removePiece` / `movePieceQuiet` / `swapPiece` and their `*Dts` threat-recording forms, with all four `updatePieceThreats` and both `updatePieceThreatsRays` call sites |
-| `threats_write_avx512.zig` | the AVX-512 threat writer: compress, `permutexvar` and the unmasked 16-word store |
+| `threats_rayspace_avx512.zig` | the avx512icl threat updates in ray space: `Focus`, `discoveries`, and the `updateOnPiece` / `updateOnMove` / `updateOnSwap` entry points |
 | **Position** | |
 | `position.zig` | the facade: re-exports, `initRuntime()`, self-registration of the snapshot hook |
 | `position_query.zig` | read-only accessors (`sideToMove`, `gamePly`, `hasCheckers`, `wdlMaterial`) and the snapshot fills |
@@ -211,30 +211,33 @@ mispredicts as +1.80% on the same pair and the hardware read them flat — miss 
 against 3.769% — which is the standing warning that a simulated branch model does not
 decide a prediction question.
 
-At `use_avx512_threats` (AVX512VBMI + AVX512VBMI2 — `threats_write_avx512.zig`)
-both calls run through `writeMultipleDirties` instead of a `pop_lsb`-then-append
-scalar loop: the whole 64-square `Position.board` is one 64-byte vector register,
-`compress` (`llvm.x86.avx512.mask.compress.v64i8`) turns the threat bitboard into
-a packed square list in one instruction, `permute`
-(`llvm.x86.avx512.permvar.qi.512`, masked by a separate `@select`) looks up all 16
-pieces from the board register with no memory access, and one ternary-logic op
-(`llvm.x86.avx512.pternlog.d.512`, truth table 254 = `A|B|C`) ORs a fixed template
-word together with the two fields that vary (the square list and the piece
-lookup, each shifted into its packed position). The store writes all 16 words
-(64 bytes) unconditionally — `DirtyThreats.list_values` is 96 wide (upstream's
-`DirtyThreatList` capacity) with a 16-slot tail past ordinary usage precisely so this cannot run
-off the end; only the first `popCount(mask)` words are meaningful, and
-`list_size` advances by exactly that many.
+At `use_rayspace` (AVX512VBMI + AVX512VBMI2 — `threats_rayspace_avx512.zig`) none of that
+walk runs. The updates are computed in **ray space**, as upstream's `geometry.h` does. One
+byte permute turns the mailbox around a focus square into eight rays of eight bytes: byte 0
+is a knight square, bytes 1 to 7 are the ray's squares by distance. A 64-bit mask then
+answers a question for every slot at once:
 
-This is not a drop-in replacement for the scalar loop alone: upstream also folds
-the direct sliders into the incoming mask unconditionally (the scalar path only
-folds them in on the `!compute_ray` branch) and tells `processSliders` not to
-re-emit them, so both call sites change shape together with the write. Verified
-against an independent scalar reference over 20 000 random boards/masks (not
-against `updatePieceThreats`/`writeMultipleDirties` itself, so the test cannot
-pass by both sides sharing a bug), and by the bench signature and `eval`/
-`search-parity` goldens being unchanged on every ISA tier — a wrong dirty-threat
-list changes the NNUE evaluation and therefore the node count.
+* **the closest piece on each ray** is one subtraction per ray and one and-not
+  (`Focus.at`);
+* **the direct threats** are that mask intersected with what the piece attacks and with the
+  pairs the feature set encodes, one table lookup each way (`outgoing`, `incoming`);
+* **the discovered threats** pair a slider with the piece it sees across the focus square,
+  which sits on the opposite ray, four rays on, so the pairing is a rotate (`discoveries`).
+
+`vpcompressb` packs the selected squares and pieces, which shift into place as records and
+are stored unmasked, up to 16 words at a time. `DirtyThreats.list_values` keeps a 16-slot
+tail past ordinary usage precisely so this cannot run off the end; only `list_size` says
+what is live.
+
+The entry points follow the board edit, not the square. `updateOnMove` scans the origin and
+the destination and makes the move on the mailbox; `updateOnSwap` serves both pieces from one
+scan, since the occupancy does not change; `updateOnPiece` serves a lone put or remove.
+
+The records are a **superset** of the scalar walk's. The direct pairs are filtered alike, but
+a rook's discovered threat on a queen is recorded and then dropped by the feature indexer, and
+a line the mover opens and closes again is recorded twice and cancels. The unit test therefore
+applies the records to the threats an independent walk lists before the edit and requires the
+threats after it, rather than comparing the two lists.
 
 ## Bitboards
 
@@ -378,7 +381,7 @@ type's unpinned pieces before its pinned ones.
 `use_avx512_movegen` (AVX512VBMI + AVX512VBMI2 — `movegen_splat_avx512.zig`) both do
 it in one vector pass, as upstream's `splat_pawn_moves`/`splat_moves` do
 (movegen.cpp:36-82): `compress` (the same `llvm.x86.avx512.mask.compress.v64i8` call
-`threats_write_avx512.zig` uses) turns the destination bitboard into a packed square
+`threats_rayspace_avx512.zig` uses) turns the destination bitboard into a packed square
 list, widened to `i16`, packed into `Move` words with a saturating subtract (pawn
 pushes, `to - offset` for every destination) or a fixed `from` (piece moves), and
 stored unmasked (8 or 32 words) — `MoveWriter`'s shared `[256]u16` scratch buffer

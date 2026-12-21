@@ -13,6 +13,7 @@
 const board_core = @import("board_core");
 const position_types = @import("position_types");
 const move_do_threats = @import("move_do_threats.zig");
+const threats_rayspace_avx512 = @import("threats_rayspace_avx512.zig");
 
 const Position = position_types.Position;
 const DirtyThreats = position_types.DirtyThreats;
@@ -46,6 +47,13 @@ pub fn putPieceDts(pos: *Position, pc: u8, s: u8, dts: *DirtyThreats) void {
 pub fn movePieceDts(pos: *Position, from: u8, to: u8, dts: *DirtyThreats) void {
     const pc = pos.board[from];
     const from_to = sqBb(from) | sqBb(to);
+    if (comptime move_do_threats.use_rayspace) {
+        // Record both squares in one pass, which also moves the piece on the mailbox.
+        pos.by_type_bb[0] ^= from_to;
+        pos.by_type_bb[pc & 7] ^= from_to;
+        pos.by_color_bb[pc >> 3] ^= from_to;
+        return threats_rayspace_avx512.updateOnMove(&pos.board, pc, from, to, dts);
+    }
     move_do_threats.updatePieceThreats(true, pos, pc, false, from, dts, from_to);
     pos.by_type_bb[0] ^= from_to;
     pos.by_type_bb[pc & 7] ^= from_to;
@@ -57,6 +65,19 @@ pub fn movePieceDts(pos: *Position, from: u8, to: u8, dts: *DirtyThreats) void {
 
 pub fn swapPieceDts(pos: *Position, s: u8, pc: u8, dts: *DirtyThreats) void {
     const old = pos.board[s];
+    if (comptime move_do_threats.use_rayspace) {
+        // Scan the unchanged occupancy once for both pieces; the pass swaps the mailbox.
+        const bb = sqBb(s);
+        pos.by_type_bb[old & 7] ^= bb;
+        pos.by_color_bb[old >> 3] ^= bb;
+        pos.by_type_bb[pc & 7] ^= bb;
+        pos.by_color_bb[pc >> 3] ^= bb;
+        pos.piece_count[old] -= 1;
+        pos.piece_count[(old >> 3) << 3] -= 1;
+        pos.piece_count[pc] += 1;
+        pos.piece_count[(pc >> 3) << 3] += 1;
+        return threats_rayspace_avx512.updateOnSwap(&pos.board, old, pc, s, dts);
+    }
     removePiece(pos, s); // dts=nullptr in swap_piece
     // Put the piece down BEFORE both scans, so one ray lookup serves them both. Why the two
     // scans cannot tell the boards apart is stated on `updatePieceThreatsRays`, which is the

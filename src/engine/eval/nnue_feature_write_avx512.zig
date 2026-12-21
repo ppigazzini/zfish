@@ -14,7 +14,7 @@
 // block, as the scalar one is; the caller picks the block's rows.
 //
 // Gated on AVX512VBMI + AVX512VBMI2, the tier movegen_splat_avx512.zig,
-// threats_write_avx512.zig and movepick_sort_avx512.zig already gate the analogous
+// threats_rayspace_avx512.zig and movepick_sort_avx512.zig already gate the analogous
 // ISA-tier algorithm switches on.
 
 const std = @import("std");

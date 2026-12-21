@@ -4,8 +4,8 @@
 // + pack + append per destination square, each dependent on the last.
 //
 // Gated on AVX512VBMI + AVX512VBMI2, the same x86-64-avx512icl tier
-// threats_write_avx512.zig and movepick_sort_avx512.zig already gate on: the compress
-// needs VBMI2, matching write_multiple_dirties' compress use exactly (same intrinsic,
+// threats_rayspace_avx512.zig and movepick_sort_avx512.zig gate on: the compress needs
+// VBMI2, matching the threat records' compress use exactly (same intrinsic,
 // same verified signature, re-derived here rather than imported since this file is a
 // sibling of movegen.zig -- a different registered module than move_do_threats.zig's
 // "move_do" -- and the shared iota table is three lines, not worth a cross-module edge).
@@ -25,7 +25,7 @@ const V64u8 = @Vector(64, u8);
 const V64mask = @Vector(64, u1);
 
 /// Verified via clang -O2 -mavx512f -mavx512bw -mavx512vbmi -mavx512vbmi2 -msse4.1
-/// -S -emit-llvm (same protocol as threats_write_avx512.zig): compress is the one op
+/// -S -emit-llvm (same protocol as threats_rayspace_avx512.zig): compress is the one op
 /// here that needs a raw intrinsic. `_mm_cvtepi8_epi16`/`_mm512_cvtepi8_epi16` lower to
 /// a plain shufflevector+sext (no intrinsic), `_mm_subs_epi16` lowers to the PORTABLE
 /// `llvm.ssub.sat.v8i16` (not x86-specific) which Zig's `-|` operator already emits
