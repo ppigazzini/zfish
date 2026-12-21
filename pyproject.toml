@@ -10,15 +10,15 @@ requires-python = ">=3.15"
 [dependency-groups]
 dev = [
     "pre-commit>=4.7.0",
-    "ruff>=0.17.6",
-    "ty>=1.2.0",
+    "ruff>=0.17.7",
+    "ty>=1.4.0",
 ]
 # The site `mkdocs.yml` builds and the workflow `zfish site` publishes, as ../valgebra's:
 # the pages, and `/llms.txt` with `/llms-full.txt` for a reader that is not a browser.
 # Zensical, Material for MkDocs' maintained successor, builds it from `mkdocs.yml` as written,
 # with its own search and llms.txt export.
 docs = [
-    "zensical>=0.1.5",
+    "zensical>=0.1.6",
 ]
 
 [tool.ruff]
