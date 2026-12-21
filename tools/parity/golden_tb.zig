@@ -173,9 +173,9 @@ pub fn buildTbRoot(gpa: std.mem.Allocator, io: Io, bin: []const u8) ![]u8 {
                 fail("tb-root: staging {s} into {s} failed (is resources/syzygy fetched?)", .{ name, wdl_dir });
         }
 
-        // A KRvK win with the halfmove clock at 99. The reported SCORE does not move -- the
-        // search's own isDraw applies the fifty-move rule whatever the tablebase says -- so pin
-        // the NODE COUNT, which is where the zeroed cardinality shows.
+        // A KRvK win with the halfmove clock at 99. Pin the NODE COUNT, where a zeroed cardinality
+        // shows, and the SCORE, which the PV extension corrects to a draw when it stops on one:
+        // with the rule off, a clock past 99 is not one (upstream 5898814ff).
         const rule50_cases = [_]struct { label: []const u8, value: []const u8 }{
             .{ .label = "wdl-only-rule50-on ", .value = "true" },
             .{ .label = "wdl-only-rule50-off", .value = "false" },
@@ -196,7 +196,9 @@ pub fn buildTbRoot(gpa: std.mem.Allocator, io: Io, bin: []const u8) ![]u8 {
                 }
             }
             const got = last orelse fail("tb-root: {s}: no info line with nodes", .{c.label});
-            try out.print(gpa, "{s} nodes={?d} tbhits={?d}\n", .{ c.label, got.nodes, got.tbhits });
+            try out.print(gpa, "{s} score={s} {?d} nodes={?d} tbhits={?d}\n", .{
+                c.label, @tagName(got.score_kind), got.score_val, got.nodes, got.tbhits,
+            });
             _ = s.finish();
         }
     }

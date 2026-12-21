@@ -428,6 +428,7 @@ pub fn rankMovesAt(
     }
 
     if (config.root_in_tb) {
+        config.dtz_ranked = dtz_available;
         stableSortRankedMovesByTbRank(ranked_moves);
         if (dtz_available or ranked_moves[0].tb_score <= value_draw)
             config.cardinality = 0;

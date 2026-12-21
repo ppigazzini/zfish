@@ -352,7 +352,8 @@ in-tree positions.
    movegen order breaks the tie.
 2. On a probe failure it falls back to `rankRootMovesWdl`, which maps WDL through
    `wdl_to_rank` / `wdl_to_value`.
-3. On success `root_in_tb = 1`, the moves are **stable-sorted by descending `tb_rank`**,
+3. On success `root_in_tb = 1`, `dtz_ranked` records whether step 1 did it, the moves are
+   **stable-sorted by descending `tb_rank`**,
    and `cardinality` is zeroed (so the in-tree probe stops) when DTZ was available or the
    best move is not winning.
 
@@ -414,15 +415,18 @@ Step 2 is bounded by its own terminations — mate, a draw, or the clock — and
 else**, which is why a root move's PV is the growable `RootPVMoves` and the
 `tb_extend_source` seam takes the list rather than a slice and a length: a bound is exactly
 what it must not have, since a fixed one truncates the mate line instead of limiting it.
-That it terminates rests on the caller: `searchPv` extends only a decisive score, so the
-walk is minimal-DTZ play in a won position, which converges to mate.
+That it terminates rests on DTZ: the walk plays a move only when `dtz_ranked` says DTZ
+ranked them, and with `Syzygy50MoveRule` off only from a decisive position, so DTZ falls
+along the line until mate. A best move that merely draws, where the walk may not follow it,
+ends the line and corrects the score to `VALUE_DRAW`.
 
 The walk carries the state history, because both `isDraw` and `isRepetition` read it; a position
 rebuilt from a FEN would answer them wrongly. When a clock is running the walk stops once it has
 spent half the `Move Overhead`, reports what it verified, and prints
 `info string Syzygy based PV extension requires more time, increase Move Overhead as needed.`
-A walk that ends in a draw corrects the reported score to `VALUE_DRAW`, which is reachable when
-the position was set up with a non-optimal 50-move counter.
+A walk that ends in a draw — by the 50-move rule only while the option is on, by repetition
+always — corrects the reported score to `VALUE_DRAW`, which is reachable when the position was
+set up with a non-optimal 50-move counter.
 
 Two things narrow that deadline. The half-overhead is **divided by MultiPV**, because every
 reported line is extended and N lines each spending half of it is how the extension loses on

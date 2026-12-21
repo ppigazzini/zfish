@@ -63,10 +63,10 @@ zig build tb-cursed-update                          # only after the oracle agre
 # THEN PROVE the reharden: every golden re-checked with the ORACLE as the engine. This is the
 # mechanical form of "drive the oracle and match its bytes" -- a golden that only agrees with
 # ourselves is a photograph of ourselves, bug and all.
-tools/upstream_golden_audit.sh                      # expect "18 agree, 2 differ" (17 under
-#   --skip tb-cursed, which is what a run without the 5-man set can reach) and EXIT 0: the two
-#   differ are chess960 and tb-root, declared in tools/golden_audit_known.txt, and the audit
-#   passes on a declared row while still failing on any other. A THIRD differing gate, or a
+tools/upstream_golden_audit.sh                      # expect "19 agree, 1 differ" (18 under
+#   --skip tb-cursed, which is what a run without the 5-man set can reach) and EXIT 0: the one
+#   that differs is chess960, declared in tools/golden_audit_known.txt, and the audit passes
+#   on a declared row while still failing on any other. A SECOND differing gate, or a
 #   differing ROW the declaration does not name, is the finding -- and so is a declared gate
 #   that has started to AGREE.
 zig build signature output-golden eval-trace perft misc parity-mt parity-valgrind parity-teardown  # all OK
@@ -93,26 +93,25 @@ each row `EXPIRING`, and the audit enforces the tag in both directions: a declar
 differ, an UNdeclared gate that differs is still a finding, and a declared gate that starts
 AGREEING turns the audit red so the row is deleted rather than left granting an allowance for
 a gate nobody is adjudicating any more. That is the `transcript_known.txt` doctrine, applied
-here because the audit used to `exit 1` on these two rows -- which made the weekly lane red by
+here because the audit used to `exit 1` on declared rows -- which made the weekly lane red by
 construction while this table called the same state expected, and a lane that is always red is
 a lane nobody reads.
 
 Every one is Zone-A — reached only by a MALFORMED or sloppy input, or by a non-default option —
-so none of them costs the bit-exact bridge anything: `upstream-parity` is OK at 2372188 with
-both in place.
+so none of them costs the bit-exact bridge anything: `upstream-parity` is OK with it in place.
 
 | gate / row | zfish vs upstream | owner | expires when |
 |---|---|---|---|
 | `chess960` `dup-castling-token 1` | `... b B - 1 1` vs upstream's `... b - - 1 1`. Two tokens on one side resolve to one CastlingRights, and moving the DISCARDED rook no longer clears the surviving rook's right. | `2a975c65` | upstream adopts it and the row AGREES |
-| `tb-root` `wdl-only-rule50-off` | 156 nodes vs upstream's 192. `rankRootMovesWdl` takes Syzygy50MoveRule for its draw test the way `rankRootMovesDtz` already did, so a won position with the halfmove clock past 99 is no longer ranked a draw with the tables switched off under it. | `deebde71` | as above |
 
 Each commit body carries the before/after transcript, so a row that stops matching its stated
 numbers is a REGRESSION in that fix, not an upstream move.
 
-One row has expired that way: `chess960` `sloppy-castling opt-off` (`89cfca43`, a `Q` token
-over a rook on b1 generating a castle that exposed the king) AGREES since upstream
-`400c23f97`, whose legal generator tests the castling rook against the king's blockers
-whatever `UCI_Chess960` says.
+Two rows have expired that way. `tb-root` `wdl-only-rule50-off` (`deebde71`, the WDL root
+ranking taking `Syzygy50MoveRule` for its draw test) AGREES since upstream `5898814ff` adopted
+it. `chess960` `sloppy-castling opt-off` (`89cfca43`, a `Q` token over a rook on b1 generating
+a castle that exposed the king) AGREES since upstream `400c23f97`, whose legal generator tests
+the castling rook against the king's blockers whatever `UCI_Chess960` says.
 
 ## The oracle
 - **Pristine** (`upstream/upstream_oracle.sh`): vanilla upstream at any sha; the source of truth for `upstream_parity`
@@ -391,6 +390,7 @@ stops being a port:
 | `990f6b281` | `network_parse.readHeader` steps over the net description instead of storing 256 bytes of it that nothing read; the length is still bounded by the file. `evalFileContentHash` and the `networkSetLoadedState` stub, which took it and had no caller, go too. |
 | `a5b0d449b` | under nodestime `original_time_adjust` takes `time_left` in milliseconds, not nodes, so both clocks read the same adjustment. Moves the nodestime golden, not the bench. |
 | `64e2b0cea` | upstream adds UCI output tests. The transcript matrix already covered most of them; it gains the two it lacked, `MultiPV` past the legal moves and `UCI_ShowWDL` on and off. |
+| `5898814ff` | the tablebase PV extension could walk forever with `Syzygy50MoveRule` off, playing a drawn line nothing ended. It now stops on a best move that only draws, and `TbConfig.dtz_ranked` says whether DTZ or the WDL fallback ranked the moves. Its `tbprobe.cpp` half is `deebde71`, already here. |
 
 **They pay, and that is a separate measurement.** Ablating the hybrid step and the shared
 walk together (both routes off, same node count, so one tree with two amounts of work)

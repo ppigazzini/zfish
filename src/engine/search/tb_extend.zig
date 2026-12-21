@@ -166,10 +166,10 @@ pub fn syzygyExtendPv(
     pv.resize(ply);
 
     // Step 2: extend toward mate by always taking the top-ranked move. The list grows, so the
-    // only bounds are the walk's own: no legal move (mate), a draw under Syzygy50MoveRule, the
-    // deadline, or a position the tablebases do not cover. THAT IT TERMINATES rests on the
-    // caller: searchPv extends only a decisive score, so this is minimal-DTZ play in a won
-    // position, which converges to mate. There is no length cap behind that argument.
+    // only bounds are the walk's own: no legal move (mate), a draw, the deadline, or a position
+    // DTZ does not rank. THAT IT TERMINATES rests on DTZ: it plays only from positions DTZ
+    // ranked, and with Syzygy50MoveRule off only from decisive ones, so DTZ falls along the
+    // line. There is no length cap behind that argument.
     while (!(rule50 and position_port.isDraw(scratch.pos, 0))) {
         if (deadline.expired()) break;
 
@@ -193,8 +193,17 @@ pub fn syzygyExtendPv(
         };
         std.heap.c_allocator.free(fen_text);
 
+        if (!config.root_in_tb) break;
+
+        // When the best move only draws, so does the PV. Without DTZ the walk cannot follow it,
+        // and with the 50-move rule off nothing would end it, so stop here (upstream 5898814ff).
+        if (ranked[0].tb_score == value_draw and (!config.dtz_ranked or !rule50)) {
+            result.value = value_draw;
+            break;
+        }
+
         // Without DTZ there may be no mate to reach.
-        if (!config.root_in_tb or config.cardinality > 0) break;
+        if (!config.dtz_ranked) break;
 
         const pv_move = ranked[0].raw_move;
         pv.pushBack(pv_move);
@@ -203,8 +212,9 @@ pub fn syzygyExtendPv(
 
     // A draw here is exceptional: it requires rule50 on and a position reached with a non-optimal
     // 50-move counter, which DTZ rounding cannot rank correctly (Stockfish issue 5175). Report the
-    // score of the PV actually found.
-    if (position_port.isDraw(scratch.pos, 0)) result.value = value_draw;
+    // score of the PV actually found. With the rule off only a repetition draws.
+    if (if (rule50) position_port.isDraw(scratch.pos, 0) else position_port.isRepetition(scratch.pos, 0))
+        result.value = value_draw;
 
     // Take the warning from one final reading of the clock, as upstream does after undoing the PV
     // (search.cpp:2223). A walk that never tripped a break can still end over budget, and that
