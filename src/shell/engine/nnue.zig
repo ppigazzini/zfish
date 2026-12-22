@@ -37,14 +37,14 @@ pub fn printInfoString(str: []const u8) void {
 /// Treat the external net as a RUNTIME input, not a build-time one: network.zig's
 /// embedded net is an unconditional 1-byte stub, so the real net must come from disk.
 /// `network.load` resolves EvalFile against the cwd and the binary directory, and
-/// reports nothing when every candidate misses. Worker construction then reads the
-/// feature-transformer biases (worker_construct.constructFull), which `orelse return`s
-/// on a null ftPtr and leaves the Worker zeroed -- so the miss first surfaces as a
-/// null shared_history in the clear job, on a worker thread, in an unrelated
-/// subsystem. Report it here instead, at the site that requires the net: name the
-/// file sought and every directory searched, and exit non-zero.
+/// reports nothing when every candidate misses. The worker clear then reads the
+/// feature-transformer biases (worker_construct.clearTables), which `orelse return`s on a
+/// null ftPtr and leaves the refresh cache zeroed -- so the miss first surfaces as an
+/// evaluation from no weights, on a worker thread, in an unrelated subsystem. Report it
+/// here instead, at the site that requires the net: name the file sought and every
+/// directory searched, and exit non-zero.
 ///
-/// Check ftPtr() -- it IS the contract constructFull needs.
+/// Check ftPtr() -- it IS the contract clearTables needs.
 /// Write to stderr, not through uci_output: this is a fatal startup diagnostic, so
 /// it must not be swallowed by `Quiet` (a bench/parity run is quiet) nor depend on
 /// the output_sink hook being registered.

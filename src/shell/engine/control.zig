@@ -39,18 +39,6 @@ pub fn setPonderhitEngine(engine_ptr: *engine_object.EngineObject, ponder: u8) v
     setPonderhit(engine_ptr.threadsPtr(), ponder);
 }
 
-pub fn searchClear(threads: *worker_layout.ThreadPool, tt: *worker_layout.TranspositionTable, syzygy_path: []const u8) void {
-    // Wait on the MAIN thread, as upstream's Engine::search_clear does through
-    // `threads.main_thread()->wait_for_search_finished()` (engine.cpp). The pool-level wait skips
-    // thread 0 -- it is the "wait for the helpers" primitive -- and the main thread outlives them:
-    // it stops the helpers, joins them, then emits the PV and bestmove. Clearing the TT while it
-    // is still in that tail races its reads.
-    thread_port.waitThread(threads, 0);
-    ttClear(tt, threads);
-    thread_port.clear(threads);
-    tbInit(syzygy_path);
-}
-
 /// (Re)initialize the tablebases and report the discovery, as upstream's
 /// Tablebases::init does through TBTables.info() (tbprobe.cpp:1558): the info
 /// string fires on EVERY init with a usable path -- setoption, ucinewgame and
@@ -65,14 +53,25 @@ pub fn tbInit(path: []const u8) void {
     engine_nnue.printInfoString(msg);
 }
 
+/// Forget the previous game. The tablebases re-initialize every time; the TT and the histories
+/// are filled only when a search has written them since the last fill.
 pub fn searchClearEngine(engine_ptr: *engine_object.EngineObject) void {
+    const threads = engine_ptr.threadsPtr();
+    // Wait on the MAIN thread, as upstream's Engine::search_clear does through
+    // `threads.main_thread()->wait_for_search_finished()` (engine.cpp). The pool-level wait skips
+    // thread 0 -- it is the "wait for the helpers" primitive -- and the main thread outlives them:
+    // it stops the helpers, joins them, then emits the PV and bestmove. Clearing the TT while it
+    // is still in that tail races its reads.
+    thread_port.waitThread(threads, 0);
+
     // Borrow the model's own storage: setValue installs a new value before dispatching the
     // on-change callback, so a callback that lands here reads the installed one.
-    searchClear(
-        engine_ptr.threadsPtr(),
-        engine_ptr.ttPtr(),
-        option_port.strByName("SyzygyPath"),
-    );
+    tbInit(option_port.strByName("SyzygyPath"));
+
+    if (!engine_ptr.dirty) return;
+    ttClear(engine_ptr.ttPtr(), threads);
+    thread_port.clear(threads);
+    engine_ptr.dirty = false;
 }
 
 pub fn hashfullEngine(engine_ptr: *engine_object.EngineObject, max_age: i32) i32 {

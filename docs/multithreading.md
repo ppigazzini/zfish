@@ -46,7 +46,7 @@ the hook pattern see [architecture.md](architecture.md).
 | `src/engine/search/history.zig` | The per-worker history writers and the per-iteration decay/clear |
 | **engine — state** | |
 | `src/engine/state/worker_layout.zig` | `WorkerLayout` (the Worker block), `ThreadPool`, `Thread`, `SearchManager`, `poolNodesSearched` / `poolTbHits` |
-| `src/engine/state/worker_construct.zig` | `writeConstructorFields` / `constructFull` — bind a fresh Worker's SharedState references and NUMA identity scalars |
+| `src/engine/state/worker_construct.zig` | `construct` — zero a Worker block and bind its SharedState references and NUMA identity scalars; `clearTables` — fill the histories and the refresh cache |
 | `src/engine/state/worker_histories.zig` | `WorkerHistories` — the per-worker tables plus the shared-history reference |
 | `src/engine/state/shared_state.zig` | `SharedStateOf` — the typed bundle (pool, TT, shared histories) handed to every Worker at construction |
 | **shell** | |
@@ -113,6 +113,11 @@ engine never relies on TT contents for correctness.
    the main `SearchManager`;
 7. calls `verify_thread_graph` to assert the resulting graph matches the model.
 
+`EngineObject.dirty` says whether a search may have written the TT and the histories since
+they were last filled: `goEngine` sets it, `searchClearEngine` and `resizeThreadsEngine`
+clear it. While it is clear, `ucinewgame` and `Clear Hash` skip the fills, and so do
+`Threads` and `Hash` set to the value they hold. After a search all four fill as before.
+
 `resizeThreads` then sizes the TT and calls `ensureNetworkReplicated`. Allocation and
 spawn failures propagate as `!void` to `resizeThreadsEngine`, the single handling
 boundary.
@@ -121,9 +126,10 @@ The three lifecycle seams — `worker_build`, `worker_clear`, `worker_destroy` �
 `runtime_hooks` function pointers registered by `src/shell/main.zig`; see
 [architecture.md](architecture.md#the-composition-root-and-the-cycle-break-hooks).
 `worker_build` mints a `SearchManager` (main-thread flag for index 0), large-page-allocs
-the Worker block, runs `worker_construct.constructFull`, and writes the Worker into the
-thread's `worker` slot. `worker_clear` runs as a job *on* the thread, so each worker
-zeroes its own tables. `worker_destroy` runs from `SearchThread.deinit`, after the
+the Worker block, runs `worker_construct.construct`, and writes the Worker into the
+thread's `worker` slot. `worker_clear` runs `worker_construct.clearTables` as a job *on* the
+thread, so each worker fills its own tables; the constructor leaves them unfilled rather
+than fill them all a first time on the UCI thread. `worker_destroy` runs from `SearchThread.deinit`, after the
 runtime is joined — no thread can touch the Worker once it is freed.
 
 Job dispatch is `thread_runtime`. `idleLoop` sets `searching = false`, broadcasts, and
@@ -139,7 +145,7 @@ flowchart TD
     RC["session.resizeThreads — Threads / NumaPolicy"]
     RE["thread.reconfigure — drain, bind, size shared histories"]
     SET["thread_pool.set — spawn SearchThread per index"]
-    WB["worker_build hook — large-page alloc + constructFull"]
+    WB["worker_build hook — large-page alloc + construct"]
     CLR["thread.clear — worker_clear job per thread, then wait"]
     IDLE["idleLoop — parked on !searching and !exit"]
     ST["thread.startThinking — applyRootSetup on every thread, start thread 0"]

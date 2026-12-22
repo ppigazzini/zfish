@@ -188,22 +188,16 @@ pub const SearchManager = struct {
     id: usize = 0,
     updates: ?*const anyopaque = null, // pointer to a const UpdateContext
 
-    /// Provide typed accessors that reset the per-search MainSearchManager state the
-    /// ThreadPool's start_searching path re-inits.
-    pub inline fn resetCallsCount(self: *SearchManager) void {
-        self.calls_cnt = 0;
-    }
-    pub inline fn resetBestPreviousScore(self: *SearchManager) void {
-        self.best_previous_score = 32001; // VALUE_INFINITE
-    }
-    pub inline fn resetBestPreviousAverageScore(self: *SearchManager) void {
-        self.best_previous_average_score = 32001;
-    }
-    pub inline fn resetOriginalTimeAdjust(self: *SearchManager) void {
-        self.original_time_adjust = -1;
-    }
-    pub inline fn resetPreviousTimeReduction(self: *SearchManager) void {
+    /// Forget the previous game: the first two decide how long its first move thinks.
+    pub fn clear(self: *SearchManager) void {
+        self.best_previous_average_score = 32001; // VALUE_INFINITE
         self.previous_time_reduction = 0.85;
+
+        self.calls_cnt = 0;
+        self.best_previous_score = 32001;
+        self.original_time_adjust = -1;
+        self.tm.available_nodes = -1;
+        self.tm.previous_movestogo = 0;
     }
     /// Store atomically: search threads poll this while the UCI thread writes it, and a plain
     /// store against their atomic loads is mixed access to one location.
@@ -212,10 +206,6 @@ pub const SearchManager = struct {
     }
     pub inline fn setStopOnPonderhit(self: *SearchManager, v: bool) void {
         self.stop_on_ponderhit = @intFromBool(v);
-    }
-    pub inline fn clearTimeman(self: *SearchManager) void {
-        self.tm.available_nodes = -1;
-        self.tm.previous_movestogo = 0;
     }
 };
 

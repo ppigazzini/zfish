@@ -43,7 +43,7 @@ pub const WorkerCtorInputs = struct {
 
 /// Write the constructor-set members into a (zeroed) Worker buffer. The caller
 /// owns the buffer (aligned_large_pages, worker_size bytes) and must zero it and
-/// run the worker-clear reset afterwards.
+/// run `clearTables` afterwards.
 pub fn writeConstructorFields(worker: [*]u8, in: WorkerCtorInputs) void {
     const wl = worker_layout.WorkerLayout.fromPtr(worker);
 
@@ -79,28 +79,25 @@ pub fn writeConstructorFields(worker: [*]u8, in: WorkerCtorInputs) void {
     nnue_acc.setStackSize(&wl.accumulator_stack, 1);
 }
 
-/// Construct a full Worker into a caller-owned, zeroed buffer: write the
-/// constructor field set, then run the worker-clear reset pieces (histories,
-/// shared history, refresh cache). The SharedHistories the thread clears
-/// its range of is `in.shared_history` -- the same referent the reference member binds
-/// to. Pass `biases` as the network feature-transformer bias array.
-fn constructWorkerInto(buf: [*]u8, in: WorkerCtorInputs, biases: [*]const i16) void {
-    const wl = worker_layout.WorkerLayout.fromPtr(buf);
-    writeConstructorFields(buf, in);
-    search_driver.clearWorkerHistories(wl);
-    search_driver.clearSharedHistory(in.shared_history, .{ .index = in.numa_thread_idx, .total = in.numa_total });
-    nnue_acc.clearRefreshCache(@ptrCast(&wl.refresh_table), biases);
+/// Construct a Worker into `buf` (a large-page block of at least worker_size bytes): zero the
+/// block and write the constructor field set. The tables stay unfilled until `clearTables`,
+/// which the pool runs as a job on the Worker's own thread, so filling them here would fill
+/// every Worker's tables twice, the first time on the one thread that builds the pool.
+pub fn construct(buf: *anyopaque, in: WorkerCtorInputs) void {
+    const base: [*]u8 = @ptrCast(buf);
+    @memset(base[0..worker_layout.worker_size], 0);
+    writeConstructorFields(base, in);
 }
 
-/// Enter production: construct a complete Worker into `buf` (a large-page
-/// block of at least worker_size bytes). Zero the block, write the constructor
-/// field set, and run the worker-clear reset pieces, called by the engine graph.
-/// Source the feature-transformer biases from the network.
-pub fn constructFull(buf: ?*anyopaque, in: WorkerCtorInputs) void {
-    const base: [*]u8 = @ptrCast(buf orelse return);
-    @memset(base[0..worker_layout.worker_size], 0);
+/// Reset the tables a game carries over, in declaration order: the Worker's own histories, its
+/// stripe of the node's shared history, and the refresh cache, which starts from the network's
+/// feature-transformer biases.
+pub fn clearTables(wl: *worker_layout.WorkerLayout) void {
+    search_driver.clearWorkerHistories(wl);
+    const shared_history = wl.histories.shared_history.?;
+    search_driver.clearSharedHistory(shared_history, .{ .index = wl.numa_thread_idx, .total = wl.numa_total });
     const biases: [*]const i16 = @ptrCast(@alignCast(network_port.ftPtr() orelse return));
-    constructWorkerInto(base, in, biases);
+    nnue_acc.clearRefreshCache(@ptrCast(&wl.refresh_table), biases);
 }
 
 // ---- tests ------------------------------------------------------------------

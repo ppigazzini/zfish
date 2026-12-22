@@ -20,6 +20,7 @@ const search_driver = @import("search_driver");
 const uci_move = @import("uci_move");
 const misc_port = @import("misc");
 const thread_port = @import("thread");
+const tt_port = @import("tt");
 const worker_layout = @import("worker_layout");
 const tablebase = @import("tablebase");
 const option_port = @import("option");
@@ -191,11 +192,16 @@ pub fn optionOnChange(
             break :blk allocMessage(std.heap.c_allocator, "{s}\n{s}", .{ numa_info_ptr, thread_info_ptr });
         },
         option_callback_threads => blk: {
-            resizeThreadsEngine(engine_ptr);
+            // Skip a resize that would rebuild the same clean pool. A used one is rebuilt even
+            // at the same size, because callers rely on the option to clear it.
+            if (engine_ptr.dirty or engine_ptr.threadsPtr().numThreads() != int_value)
+                resizeThreadsEngine(engine_ptr);
             break :blk threadAllocationInformationEngine(engine_ptr);
         },
         option_callback_hash => blk: {
-            setTtSizeEngine(engine_ptr, @intCast(@max(int_value, 0)));
+            const mb: usize = @intCast(@max(int_value, 0));
+            if (engine_ptr.dirty or tt_port.sizeMb(engine_ptr.ttPtr().cluster_count) != mb)
+                setTtSizeEngine(engine_ptr, mb);
             break :blk null;
         },
         option_callback_clear_hash => blk: {
@@ -331,6 +337,7 @@ pub fn applySetOptionEngine(engine_ptr: *engine_object.EngineObject, name_ptr: [
 }
 
 pub fn goEngine(engine_ptr: *engine_object.EngineObject, limits_ptr: *const worker_layout.LimitsType) void {
+    engine_ptr.dirty = true;
     std.debug.assert(limits_ptr.perftValue() == 0);
     verifyNetwork();
     // Handle startThinking's root-move setup OOM here (selected-moves / root-fen / RootMoves /
@@ -411,6 +418,8 @@ pub fn resizeThreadsEngine(engine_ptr: *engine_object.EngineObject) void {
         sharedHistoriesPtr(),
         engine_ptr.updateContextPtr(),
     ) catch |err| reportThreadPoolFailure(err);
+    // The rebuild filled the histories and the TT.
+    engine_ptr.dirty = false;
 }
 
 /// Report a thread-pool build that could not complete, in upstream's report-and-exit shape

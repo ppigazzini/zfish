@@ -43,7 +43,6 @@ pub const setTtSize = engine_control.setTtSize;
 pub const setTtSizeEngine = engine_control.setTtSizeEngine;
 pub const setPonderhit = engine_control.setPonderhit;
 pub const setPonderhitEngine = engine_control.setPonderhitEngine;
-pub const searchClear = engine_control.searchClear;
 pub const searchClearEngine = engine_control.searchClearEngine;
 pub const hashfullEngine = engine_control.hashfullEngine;
 pub const stop = engine_control.stop;

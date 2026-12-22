@@ -47,7 +47,7 @@ see [architecture.md](architecture.md#the-composition-root-and-the-cycle-break-h
 | **shell** | |
 | `src/shell/option_model.zig` | the four Syzygy option declarations |
 | `src/shell/engine/session.zig` | the `SyzygyPath` callback — delegates to `control.tbInit` |
-| `src/shell/engine/control.zig` | `tbInit` (init + load report, every caller) and `searchClear` — re-inits on `ucinewgame` / `Clear Hash` |
+| `src/shell/engine/control.zig` | `tbInit` (init + load report, every caller) and `searchClearEngine` — re-inits on `ucinewgame` / `Clear Hash` |
 | `src/shell/engine/trace.zig` | the `d` command's `Tablebases WDL:` / `Tablebases DTZ:` lines |
 
 `wdl.zig` imports `table_load.zig`, which imports `registry.zig`, and never the reverse,
@@ -104,7 +104,7 @@ non-empty, prints the load report:
 info string Found N WDL and N DTZ tablebase files (up to M-man).
 ```
 
-from `foundWdl()`, `foundDtz()`, and `discoveredMax()`. `searchClear` re-runs the SAME
+from `foundWdl()`, `foundDtz()`, and `discoveredMax()`. `searchClearEngine` re-runs the SAME
 `tbInit` with the stored path, so `ucinewgame` / `Clear Hash` rebuild the registry AND
 print the report again — upstream emits it from inside `Tablebases::init`
 (tbprobe.cpp), so every init with a usable path reports, whoever the caller is.

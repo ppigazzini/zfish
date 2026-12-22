@@ -32,16 +32,15 @@ const parseBestmove = structured_diff.parseBestmove;
 /// reset-determinism: run a metamorphic gate for TT/history reset. A stale-state bleed (a
 /// ucinewgame that fails to clear the TT/histories, or a Clear Hash that no-ops) is invisible
 /// to every golden -- those run one clean process. Here, in ONE process, run the SAME fixed-node
-/// single-thread search several times and assert three relations no snapshot can:
+/// single-thread search several times and assert the relations no snapshot can:
 ///   R1 reuse-live: a second identical search WITHOUT a reset changes the node count (the TT is
 ///                  actually being consulted -- else it would repeat the same count).
-///   R2 clear-hash: after `setoption Clear Hash`, the search no longer gets the reuse discount
-///                  (its node count differs from the reuse run). Compared against the REUSE run,
-///                  not the clean run, on purpose: Clear Hash empties only the TT, not the
-///                  histories, so it need not reproduce the clean count exactly -- only lose the
-///                  TT-reuse speedup.
-///   R3 full-reset: `ucinewgame` restores the EXACT clean search (depth/score/nodes/bestmove/
-///                  ponder), proving it clears both the TT and the histories with no bleed.
+///   R2 full-reset: `Clear Hash`, `ucinewgame` and `Threads` at its current value each restore
+///                  the EXACT clean search (depth/score/nodes/bestmove/ponder), proving they
+///                  clear both the TT and the histories with no bleed.
+///   R3 hash-same:  `Hash` at its current value empties the TT and keeps the histories, so the
+///                  search differs from the reuse run without having to match the clean one.
+/// An engine that has not searched may skip all of these; one that has must not.
 const ResetFp = struct {
     depth: ?i64 = null,
     kind: ScoreKind = .none,
@@ -99,18 +98,28 @@ pub fn runResetDeterminism(gpa: std.mem.Allocator, io: Io, bin: []const u8) nore
     s.init(io, gpa, bin) catch fail("reset-determinism: spawn failed", .{});
     const a = resetSearch(&s, "ucinewgame\n"); // clean reference
     const b = resetSearch(&s, ""); // no reset -> TT reuse
-    const f = resetSearch(&s, "setoption name Clear Hash\n"); // clears TT only
+    const f = resetSearch(&s, "setoption name Clear Hash\n"); // full reset
     const c = resetSearch(&s, "ucinewgame\n"); // full reset
+    // Set each option to the value it already has: after a search that still clears.
+    const t = resetSearch(&s, "setoption name Threads value 1\n"); // rebuilds the pool: full reset
+    const h = resetSearch(&s, "setoption name Hash value 16\n"); // clears the TT, keeps the histories
     _ = s.finish();
 
-    if (a.nodes == null or b.nodes == null or f.nodes == null or c.nodes == null)
+    if (a.nodes == null or b.nodes == null or f.nodes == null or c.nodes == null or
+        t.nodes == null or h.nodes == null)
         fail("reset-determinism: a search produced no node count (truncated?)", .{});
     if (a.nodes.? == b.nodes.?)
         fail("reset-determinism: TT reuse not observable -- second search matched the first ({d} nodes); TT unused?", .{a.nodes.?});
-    if (f.nodes.? == b.nodes.?)
-        fail("reset-determinism: Clear Hash did NOT clear the TT -- still reusing ({d} nodes)", .{b.nodes.?});
+    if (!ResetFp.eql(a, f))
+        fail("reset-determinism: Clear Hash did NOT restore the clean search -- A nodes={?d} | F nodes={?d}", .{ a.nodes, f.nodes });
     if (!ResetFp.eql(a, c))
         fail("reset-determinism: ucinewgame did NOT restore the clean search (state bleed) -- A nodes={?d} score={s} {?d} bm={s} | C nodes={?d} score={s} {?d} bm={s}", .{ a.nodes, @tagName(a.kind), a.val, a.bm(), c.nodes, @tagName(c.kind), c.val, c.bm() });
+
+    if (!ResetFp.eql(a, t))
+        fail("reset-determinism: Threads at its current value did NOT restore the clean search -- A nodes={?d} | T nodes={?d}", .{ a.nodes, t.nodes });
+    // Both follow one clean search, so an uncleared table repeats B node for node.
+    if (h.nodes.? == b.nodes.?)
+        fail("reset-determinism: Hash at its current value did NOT clear the TT -- still reusing ({d} nodes)", .{b.nodes.?});
 
     std.debug.print("reset-determinism: OK (ucinewgame A==C exact nodes={?d}; TT reuse {?d}->{?d} live; Clear Hash clears TT -> {?d})\n", .{ a.nodes, a.nodes, b.nodes, f.nodes });
     std.process.exit(0);

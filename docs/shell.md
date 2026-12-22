@@ -184,8 +184,8 @@ dispatches:
 | --- | --- |
 | `Debug Log File` | open/close the log tee |
 | `NumaPolicy` | set the NUMA config, resize the threads, report |
-| `Threads` | resize the threads, report the allocation |
-| `Hash` | resize the transposition table |
+| `Threads` | resize the threads unless the pool is unused and already that size, report the allocation |
+| `Hash` | resize the transposition table unless nothing has searched and it is already that size |
 | `Clear Hash` | clear the search state |
 | `SyzygyPath` | re-init the tablebases and report what was found ([tablebases.md](tablebases.md)) |
 | `EvalFile` | load the network |

@@ -89,6 +89,13 @@ pub fn resizeState(
     clearState(table, cluster_count, generation_ptr, threads);
 }
 
+/// Report a table's size in the megabytes `resizeState` takes.
+pub fn sizeMb(cluster_count: usize) usize {
+    const bytes = cluster_count * @sizeOf(TtCluster);
+    std.debug.assert(bytes % (1024 * 1024) == 0);
+    return bytes / (1024 * 1024);
+}
+
 /// Carry one thread's clear span to its zeroing job; the array outlives the dispatch
 /// because clearState waits on every thread before returning.
 const ClearSliceCtx = struct {

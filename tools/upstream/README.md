@@ -398,6 +398,7 @@ stops being a port:
 | `4931c71da` Unify common logic in main search and qsearch | stand pat stores its eval-only entry with no bound, the move loop tests `value < beta` first, and the fail-high smoothing tests the decisive score first. avx512icl -0.0079%, avx2 -0.0054%, sse41 -0.0037%. |
 | `84420a41c`, `6b78dea35` | quiets of 2 to 64 moves are sorted in one pass on avx512icl (`movepick_sort_avx512.routeQuiets`); -0.5398% retired instructions there, identical machine code at avx2 and sse41 |
 | `fe7fd5b10`, `10aa82cd3` | the threat updates run in ray space on avx512icl (`threats_rayspace_avx512.zig`, which replaces the compress-and-store writer). The mover-square exclusion is left out: that square is always empty in the scanned board. -2.1218% retired instructions there, identical machine code at avx2 and sse41 |
+| `7e90d708f` | the TT and the histories are filled only when a search has written them since the last fill (`EngineObject.dirty`), and a new Worker once rather than twice. zfish drops the fill in the constructor and keeps the one on the Worker's own thread; upstream constructs on that thread and drops the other. -0.0849% avx512icl, -0.0789% avx2, -0.0798% sse41 |
 
 **They pay, and that is a separate measurement.** Ablating the hybrid step and the shared
 walk together (both routes off, same node count, so one tree with two amounts of work)

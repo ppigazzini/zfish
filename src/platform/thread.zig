@@ -398,14 +398,7 @@ pub fn clear(pool: *worker_layout.ThreadPool) void {
         threadWaitFinished(pool.threadTyped(index));
     }
 
-    if (pool.mainManager()) |m| {
-        m.resetBestPreviousAverageScore();
-        m.resetPreviousTimeReduction();
-        m.resetCallsCount();
-        m.resetBestPreviousScore();
-        m.resetOriginalTimeAdjust();
-        m.clearTimeman();
-    }
+    if (pool.mainManager()) |m| m.clear();
 }
 
 pub fn nodesSearched(pool: *worker_layout.ThreadPool) u64 {

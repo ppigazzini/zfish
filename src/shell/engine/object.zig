@@ -81,6 +81,9 @@ pub const EngineObject = struct {
     threads: ?*worker_layout.ThreadPool = null,
     binary_directory: ?[]u8 = null,
     cli_args: []const [:0]const u8 = &.{},
+    /// Say whether a search may have written the TT and the histories since they were last
+    /// filled. Only the UCI thread reads or writes it.
+    dirty: bool = true,
     update_context: [update_context_size]u8 align(8) = @splat(0),
     on_verify_network: [verify_network_fn_size]u8 align(8) = @splat(0),
 

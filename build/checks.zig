@@ -47,7 +47,7 @@ pub const checks = [_]Check{
     // relations in one process): a second no-reset search reuses the TT (node count changes),
     // Clear Hash removes that reuse, and ucinewgame restores the exact clean search (no stale
     // state bleed). Single-thread deterministic, so it joins the portable aggregate.
-    .{ .check = "reset-determinism", .step = "parity-reset", .desc = "Metamorphic TT/history reset: ucinewgame + Clear Hash restore state, TT reuse is live" },
+    .{ .check = "reset-determinism", .step = "parity-reset", .desc = "Metamorphic TT/history reset: ucinewgame, Clear Hash and same-value Threads restore state, TT reuse is live" },
     // Gate the metamorphic Skill Level (skill; no golden -- the path is RNG-seeded). Skill 20 is
     // deterministic (handicap off -> one move), Skill 0 varies (>= 2 distinct, all legal). The
     // PRNG persists per process, so K searches in one process give robust variance (measured

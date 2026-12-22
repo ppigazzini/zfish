@@ -170,7 +170,7 @@ pub fn alignedLargePagesAlloc(alloc_size: usize) ?*anyopaque {
         // Hand the block out UNINITIALIZED, as upstream's aligned_large_pages_alloc
         // does: every consumer fully initializes what it reads (the TT via clearState,
         // the shared-history arenas via the worker stripe fills, the NNUE arenas via
-        // the parse plus an explicit padding zero, the Worker via constructFull) --
+        // the parse plus an explicit padding zero, the Worker via worker_construct) --
         // proven by a 0xAA poison audit of each path. Blanket-zeroing here re-wrote
         // ~100 MB the consumers immediately overwrite. In the SAFE modes poison the
         // block instead, so a regressed read-before-write consumer fails loudly

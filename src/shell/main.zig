@@ -22,13 +22,10 @@ const thread_construct = @import("thread_construct.zig");
 const worker_construct = @import("worker_construct"); // construct the engine-zone Worker fields
 const engine_object = @import("engine_object"); // hold the engine object container
 const misc_port = @import("misc");
-const nnue_accumulator_port = @import("nnue_accumulator");
-const network_port = @import("network");
 const state_list_port = @import("state_list"); // hold the `states` member
 const nnue_feature_port = @import("nnue_feature");
 const option_port = @import("option");
 const position_port = @import("position");
-const search_driver = @import("search_driver");
 const thread_port = @import("thread");
 const timeman_port = @import("timeman");
 const uci_port = @import("uci");
@@ -129,19 +126,9 @@ fn threadpoolSetupStateBack(pool: *const worker_layout.ThreadPool) ?*const posit
     return null;
 }
 
-/// Run the worker-clear reset: the per-search worker reset the clear_worker job runs on
-/// its thread. Call the three clear helpers in declaration order: histories, the
-/// shared-history page (sharedHistory ref + numaThreadIdx@thread_idx+8 /
-/// numaTotal@+16), and the refresh cache (feature-transformer biases). Note all three
-/// callees are gate-verified; only this orchestration is new.
+/// Clear one Worker, as the job `clear_worker` runs on its thread.
 fn workerClear(worker: *anyopaque) void {
-    const wl = worker_layout.WorkerLayout.fromPtr(worker);
-    search_driver.clearWorkerHistories(wl);
-    // Treat sharedHistory now as a typed field of the embedded WorkerHistories.
-    const shared_history = wl.histories.shared_history.?;
-    search_driver.clearSharedHistory(shared_history, .{ .index = wl.numa_thread_idx, .total = wl.numa_total });
-    const biases: [*]const i16 = @ptrCast(@alignCast(network_port.ftPtr() orelse return));
-    nnue_accumulator_port.clearRefreshCache(@ptrCast(&wl.refresh_table), biases);
+    worker_construct.clearTables(worker_layout.WorkerLayout.fromPtr(worker));
 }
 
 fn pendingStatesAvailable(states_slot: *anyopaque) u8 {
@@ -317,7 +304,7 @@ fn workerBuild(ctx_ptr: ?*anyopaque, idx: usize, thread: *anyopaque) error{OutOf
     const raw = memory_port.alignedLargePagesAlloc(worker_layout.worker_size) orelse
         return error.OutOfMemory;
     const shared_history = engine_port.sharedHistoriesAt(ss.shared_histories, 0);
-    worker_construct.constructFull(raw, .{
+    worker_construct.construct(raw, .{
         .shared_history = shared_history,
         .threads = ss.threads,
         .tt = ss.tt,

@@ -262,7 +262,7 @@ every arena poisoned still **benches the anchor**, and survives a 4-thread searc
 `Hash` resize and `ucinewgame` churn. The historic blanket zero existed for the Worker's
 two read-before-write slice headers (`root_moves`, `limits.searchmoves`); those are
 now initialized explicitly by `worker_construct.writeConstructorFields`, and
-`constructFull` zeroes the whole Worker block itself — proven by a 0xAA poison-fill
+`construct` zeroes the whole Worker block itself — proven by a 0xAA poison-fill
 audit that held bench and every deterministic mode. Every other consumer initializes
 what it reads: the TT via `clearState`, the shared-history arenas via the worker
 stripe fills, the NNUE arenas via the gapless parse (comptime-asserted in

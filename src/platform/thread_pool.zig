@@ -10,7 +10,7 @@
 // implicit teardown over this footprint. Exercise it in unit tests in isolation over
 // a standalone 64-byte buffer.
 //
-// Inject the Worker construction (large-page alloc + constructFull +
+// Inject the Worker construction (large-page alloc + construct +
 // SearchManager) as a callback so the footprint bookkeeping is tested
 // without the engine graph; the engine passes the real builder.
 
@@ -30,7 +30,7 @@ inline fn poolOf(slot: [*]u8) *ThreadPool {
 
 /// Per-thread construction hook: given the thread index and the freshly spawned
 /// SearchThread (idle loop running, no Worker yet), build + attach the Worker.
-/// Bind this in Layer 4 to the large-page Worker alloc + constructFull.
+/// Bind this in Layer 4 to the large-page Worker alloc + construct.
 pub const ThreadBuilder = struct {
     ctx: ?*anyopaque = null,
     // Pass thread opaque so the worker-builder can write worker@8 directly.

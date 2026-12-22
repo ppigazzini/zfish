@@ -81,9 +81,8 @@ fn ensureReady() bool {
     g_thread_addr[0] = &g_thread;
     g_pool.threads = g_thread_addr[0..];
 
-    // Construct the Worker: zero the block, wire the reference members, clear the
-    // histories / reductions / refresh cache from the loaded net.
-    worker_construct.constructFull(&g_worker, .{
+    // Construct the Worker, then fill its histories and its refresh cache from the loaded net.
+    worker_construct.construct(&g_worker, .{
         .shared_history = &g_shared,
         .threads = &g_pool,
         .tt = &g_tt,
@@ -93,6 +92,7 @@ fn ensureReady() bool {
         .numa_total = 1,
         .numa_access_token = 0,
     });
+    worker_construct.clearTables(WorkerLayout.fromPtr(&g_worker));
 
     option_source.intByName = &deterministicIntByName;
     g_ready = true;
@@ -118,12 +118,7 @@ fn makeLimits(depth: i32) worker_layout.LimitsType {
 }
 
 fn resetManager() void {
-    g_manager.resetBestPreviousScore();
-    g_manager.resetBestPreviousAverageScore();
-    g_manager.resetCallsCount();
-    g_manager.resetPreviousTimeReduction();
-    g_manager.resetOriginalTimeAdjust();
-    g_manager.clearTimeman();
+    g_manager.clear();
     g_manager.setPonder(false);
     g_manager.setStopOnPonderhit(false);
 }
