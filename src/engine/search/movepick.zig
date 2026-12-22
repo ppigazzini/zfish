@@ -113,6 +113,13 @@ pub fn sortAll(entries: [*]SortEntry, count: usize) void {
     if (count <= 1)
         return;
 
+    // Spare the vector set-up for two moves, as above.
+    if (comptime movepick_sort_avx512.use_avx512_sort) if (count == 2) {
+        if (entries[0].value < entries[1].value)
+            std.mem.swap(SortEntry, &entries[0], &entries[1]);
+        return;
+    };
+
     var scan: usize = 1;
 
     if (comptime movepick_sort_avx512.use_avx512_sort) {
@@ -138,6 +145,14 @@ pub fn sortAll(entries: [*]SortEntry, count: usize) void {
 pub fn partialInsertionSort(entries: [*]SortEntry, count: usize, limit: i32) void {
     if (count <= 1)
         return;
+
+    // With two moves only the second can displace the first; a tie keeps the order. The
+    // scalar ladder is already this short, so spare only the vector set-up.
+    if (comptime movepick_sort_avx512.use_avx512_sort) if (count == 2) {
+        if (entries[1].value >= limit and entries[0].value < entries[1].value)
+            std.mem.swap(SortEntry, &entries[0], &entries[1]);
+        return;
+    };
 
     if (comptime movepick_sort_avx512.use_route) {
         if (count <= movepick_sort_avx512.route_max)
@@ -402,6 +417,27 @@ fn selectProbcut(state: *MovePickerState, context: *const MovePickerContext) ?u1
     }
 
     return null;
+}
+
+test "a list of two sorts as the scalar reference does" {
+    const values = [_]i32{ -1, 0, 1 };
+    for (values) |first| for (values) |second| {
+        const list = [2]SortEntry{
+            .{ .raw_move = 1, .reserved = 0, .value = first },
+            .{ .raw_move = 2, .reserved = 0, .value = second },
+        };
+        for ([_]i32{ std.math.minInt(i32), -1, 0, 1, 2 }) |limit| {
+            var want = list;
+            var got = list;
+            movepick_sort_avx512.referenceSort(&want, limit);
+            partialInsertionSort(&got, got.len, limit);
+            try std.testing.expectEqual(want, got);
+            if (limit != std.math.minInt(i32)) continue;
+            got = list;
+            sortAll(&got, got.len);
+            try std.testing.expectEqual(want, got);
+        }
+    };
 }
 
 test {

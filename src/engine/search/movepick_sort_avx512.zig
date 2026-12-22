@@ -281,7 +281,7 @@ const testing = std.testing;
 /// A pure-scalar reference, independent of movepick.partialInsertionSort's own
 /// (possibly vectorized) implementation, so this test cannot pass by both sides
 /// sharing a bug.
-fn referenceSort(entries: []SortEntry, limit: i32) void {
+pub fn referenceSort(entries: []SortEntry, limit: i32) void {
     if (entries.len == 0) return;
     var sorted_end: usize = 0;
     var scan: usize = 1;

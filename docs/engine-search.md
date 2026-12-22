@@ -339,9 +339,9 @@ is why `SortEntry` is `extern` (pinning `raw_move`+`reserved` as the 4-byte "mov
 lane at offset 0, `value` as the lane at offset 4 — a plain struct sorts by
 descending alignment and puts `value` first) and why the module carries its own
 cross-check test against an independent scalar reference, not just against
-`partialInsertionSort` itself.
+`partialInsertionSort` itself. A list of two skips the registers: compare and swap.
 
-At `use_route` (VBMI + VBMI2 as well, so avx512icl) a quiet list of 2 to 64 moves skips
+At `use_route` (VBMI + VBMI2 as well, so avx512icl) a quiet list of 3 to 64 moves skips
 both and goes through `routeQuiets`, upstream's `route_quiets`. It works out where every
 entry ends up before writing any. The moves at or above the limit become keys
 `64 * score - index`, which a bitonic network sorts into the insertion sort's order, ties
