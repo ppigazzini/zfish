@@ -31,9 +31,9 @@ pub inline fn sqrClippedReLU(comptime shift: u5, in: *const [32]i32, out: *[32]u
 
 /// Run both activations of one layer on the AVX2 pair tier with upstream's
 /// SqrClippedReLU::propagate_pair (sqr_clipped_relu.h): share the input loads and the
-/// signed 32->16 saturating packs, compute the square via pmulhw and the clip via
-/// max+shift at i16 width, then narrow each with one saturating vpacksswb. The packs
-/// work per 128-bit lane, so the output bytes land interleaved by 4-byte chunk
+/// signed 32->16 saturating packs, compute the square via pmulhw and shift the clip at
+/// i16 width, then narrow each with one saturating vpacksswb. The shift and the pack keep
+/// the clip's sign, so one byte max(0) after them clips both vectors. The packs work per 128-bit lane, so the output bytes land interleaved by 4-byte chunk
 /// (k -> (k%2)*4 + k/2 within each 32-byte block); the fc_1/fc_2 weight parse folds
 /// that interleave into the weight index (nnue_parse.pair_activations -- the SAME
 /// comptime condition, and the bench signature pins that the two agree), so no
@@ -69,8 +69,8 @@ const pmulhw256 = struct {
 /// Run both activations of one layer on the 128-bit SSSE3-class tier with the same
 /// packs+mulhi shape upstream emits there (sqr_clipped_relu.h / clipped_relu.h lower to
 /// packssdw+pmulhw+psrlw+packsswb at SSE): share the input loads and the signed 32->16
-/// saturating packs, square via pmulhw and clip via max+shift at i16 width, then narrow
-/// each with one saturating packsswb. The 128-bit packs concatenate their two operands in
+/// saturating packs, square via pmulhw and shift the clip at i16 width, then narrow
+/// each with one saturating packsswb, the clip's max(0) after it. The 128-bit packs concatenate their two operands in
 /// order -- no cross-lane interleave exists at this width -- so the bytes land in natural
 /// order and the fc_1/fc_2 weight parse stays the identity (unlike the avx2 pair tier's
 /// compensating scramble). The split sqrClippedReLU/clippedReLU pair instead runs the
@@ -97,7 +97,7 @@ pub inline fn sqrClipPair128(comptime scale_bits: comptime_int, in: *const [32]i
     // MulHi strips 16 of the 2*scale_bits+7 square-shift bits; shift out the rest.
     const sqr_shift: @Vector(8, u4) = @splat(2 * scale_bits + 7 - 16);
     const clip_shift: @Vector(8, u4) = @splat(scale_bits);
-    const zero: @Vector(8, i16) = @splat(0);
+    const zero: @Vector(16, i8) = @splat(0);
     inline for (0..2) |half| {
         const base = half * 16;
         const words0 = packssdw128(in[base..][0..4].*, in[base + 4 ..][0..4].*);
@@ -105,11 +105,9 @@ pub inline fn sqrClipPair128(comptime scale_bits: comptime_int, in: *const [32]i
         const sqr0: @Vector(8, i16) = @bitCast(@as(@Vector(8, u16), @bitCast(pmulhw128(words0, words0))) >> sqr_shift);
         const sqr1: @Vector(8, i16) = @bitCast(@as(@Vector(8, u16), @bitCast(pmulhw128(words1, words1))) >> sqr_shift);
         sqr_out[base..][0..16].* = @bitCast(packsswb128(sqr0, sqr1));
-        const relu0: @Vector(8, i16) = @max(words0, zero);
-        const relu1: @Vector(8, i16) = @max(words1, zero);
-        const clip0: @Vector(8, i16) = @bitCast(@as(@Vector(8, u16), @bitCast(relu0)) >> clip_shift);
-        const clip1: @Vector(8, i16) = @bitCast(@as(@Vector(8, u16), @bitCast(relu1)) >> clip_shift);
-        clip_out[base..][0..16].* = @bitCast(packsswb128(clip0, clip1));
+        // Keep the sign through the shift and the pack, so one byte max clips both vectors.
+        const clip: @Vector(16, i8) = @max(packsswb128(words0 >> clip_shift, words1 >> clip_shift), zero);
+        clip_out[base..][0..16].* = @bitCast(clip);
     }
 }
 
@@ -117,22 +115,20 @@ pub inline fn sqrClipPair(comptime scale_bits: comptime_int, in: *const [32]i32,
     // MulHi strips 16 of the 2*scale_bits+7 square-shift bits; shift out the rest.
     const sqr_shift: @Vector(16, u4) = @splat(2 * scale_bits + 7 - 16);
     const clip_shift: @Vector(16, u4) = @splat(scale_bits);
-    const zero: @Vector(16, i16) = @splat(0);
+    const zero: @Vector(32, i8) = @splat(0);
     const words0 = packssdw256(in[0..8].*, in[8..16].*);
     const words1 = packssdw256(in[16..24].*, in[24..32].*);
     const sqr0: @Vector(16, i16) = @bitCast(@as(@Vector(16, u16), @bitCast(pmulhw256(words0, words0))) >> sqr_shift);
     const sqr1: @Vector(16, i16) = @bitCast(@as(@Vector(16, u16), @bitCast(pmulhw256(words1, words1))) >> sqr_shift);
     sqr_out.* = @bitCast(packsswb256(sqr0, sqr1));
-    const relu0: @Vector(16, i16) = @max(words0, zero);
-    const relu1: @Vector(16, i16) = @max(words1, zero);
-    const clip0: @Vector(16, i16) = @bitCast(@as(@Vector(16, u16), @bitCast(relu0)) >> clip_shift);
-    const clip1: @Vector(16, i16) = @bitCast(@as(@Vector(16, u16), @bitCast(relu1)) >> clip_shift);
-    clip_out.* = @bitCast(packsswb256(clip0, clip1));
+    // Keep the sign through the shift and the pack, so one byte max clips both vectors.
+    const clip: @Vector(32, i8) = @max(packsswb256(words0 >> clip_shift, words1 >> clip_shift), zero);
+    clip_out.* = @bitCast(clip);
 }
 
 /// Pair the two activations on the AVX-512 tier -- upstream's USE_AVX512 arm of
 /// SqrClippedReLU::propagate_pair. Same shape as sqrClipPair above (share the input loads
-/// and the signed 32->16 narrowing, square via mulhi, clip via max+shift at i16 width),
+/// and the signed 32->16 narrowing, square via mulhi), except that the clip takes its max before the shift,
 /// over the whole 32-value chunk at once.
 ///
 /// The 32->16 narrow is ONE vpackssdw of the two input halves (upstream's

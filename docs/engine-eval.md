@@ -515,7 +515,8 @@ each `-Darch`.
 Between the affine layers sit the squared and linear clipped ReLUs. Three tiers compute
 them **together** off shared input loads rather than in two passes — `sqrClipPair512`
 (AVX-512), `sqrClipPair` (AVX2) and `sqrClipPair128` (SSSE3) — narrowing once to `i16`,
-squaring via mulhi and clipping via max+shift at that width, then narrowing to bytes.
+squaring via mulhi at that width, then narrowing to bytes. The packed tiers keep the sign
+through the clip's shift and narrow, so one byte max clips both halves at once.
 
 Every tier under `pair_activations` scrambles, because its packs narrow per 128-bit
 **lane** — but the lane COUNT differs with the width, so the interleave each one needs is a
