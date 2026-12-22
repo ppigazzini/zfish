@@ -358,6 +358,19 @@ in-tree positions.
    and `cardinality` is zeroed (so the in-tree probe stops) when DTZ was available or the
    best move is not winning.
 
+### Searching a ranked root
+
+`tb_rank` orders by distance to zeroing, which is not distance to mate, so it does not decide
+what is searched together. `search_id_tb.sameTbGroup` puts every winning move in one group and
+every losing move in another, and only the draws keep one group per rank. Within a group the
+moves are ordered by score, so mate scores come out in order under MultiPV and the shortest
+mate can be found at all.
+
+The rank decides again when the iteration ends or stops: `promoteBestTbMove` rotates the
+best-ranked move of the leading group to the front, unless the best move has an exact mate
+score. Without that, the search's favourite could shuffle a won ending into the 50-move rule.
+A proven mated-in line is never promoted, and an unsearched move that is takes its `tb_score`.
+
 ### TB score values
 
 | Constant | File | Meaning |
@@ -485,7 +498,7 @@ The gates live in `tools/parity/golden_tb.zig`, each diffed against a golden in 
 | `tb-init` | `tools/tb_init.golden` | the load report — the `Found N WDL and N DTZ tablebase files (up to M-man)` line == the upstream oracle. Pins discovery. |
 | `tb-wdl` | `tools/tb_wdl.golden` | the `d`-command `Tablebases WDL: N (state)` line == oracle over a curated 3-man battery: all five piece types, win/loss/draw, white/black to move, the pawn and blackStronger (lead pawn is black) flip paths, and the `searchWdl` capture recursion (the lone king captures into a KvK draw). |
 | `tb-dtz` | `tools/tb_dtz.golden` | the same battery, pinning the `Tablebases DTZ:` line — including the `change_stm` 1-ply path via KQvK with black to move, and the two states only a shared `dtz_state` produces: a winning zeroing move (2) and a mated side to move (-1). |
-| `tb-root` | `tools/tb_root.golden` | root DTZ ranking: `go` on a TB win, pinning the emitted **score** and **tbhits** == oracle. Deliberately *not* pinned: the bestmove and node count — the oracle early-returns on a `root_in_tb` decisive win while zfish still searches, so among equally-optimal TB moves it may pick a different (also winning) one; gating that would be fake parity. |
+| `tb-root` | `tools/tb_root.golden` | root DTZ ranking: `go` on a TB win, pinning the emitted **score** and **tbhits** == oracle, and the **node count** of `KPvK-group`, a root whose wins carry different ranks and are searched together all the same. |
 | `tb-search` | `tools/tb_search.golden` | the in-search Step 7 probe: bench one 4-man position per file (each bigger than the 3-man tables, so the root searches normally and Step 7 fires at the 3-man nodes captures reach), pinning the node count **with** `SyzygyPath` and **without** — both == oracle — plus a third, node-limited count that pins the probe's time-check-counter reset, which a depth-limited bench cannot see. Bit-exact node-count parity for the in-tree probe. |
 | `tb-cursed` | `tools/tb_cursed.golden` | cursed-win / blessed-loss WDL+DTZ on real DTZ>100 positions, exercising the cursed branches of `mapScoreDtz` and `probeDtz`. Reads the ~24 MB 5-man set `zig build tb5` fetches into `resources/syzygy5/` (the list is `tools/fetch_tb.zig`'s), so it is not in the `parity` aggregate (`in_parity = false` in `build/gates.zig`) — CI runs it as its own step in the parity lane. |
 

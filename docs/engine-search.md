@@ -16,6 +16,7 @@ function-pointer seams. For the zones and the module graph, see
 | **Driver / ID loop** | |
 | `search_driver.zig` | `workerStartSearching` — the per-worker entry: prologue, main-thread time-management init, sibling start/wait, best-thread pick, final PV + bestmove emit. Re-exports the search surface |
 | `search_id_loop.zig` | `iterativeDeepening` — the depth loop, aspiration windows, MultiPV walk, skill pick, per-iteration time decision |
+| `search_id_tb.zig` | The root-move groups with the root in the tablebases: `sameTbGroup`, `promoteBestTbMove` |
 | `search_id.zig` | The ID loop's primitives: `ssContext`/`searchIdState` snapshots, `ssTmInit`, thread start/wait/vote wrappers, root-move sort/move-to-front, `skillLevel`/`skillPickBest`, nodestime advance |
 | `search_setup.zig` | `buildCtx` — fetches the stable per-search worker state once and assembles the `QCtx` threaded through the recursion |
 | `search_emit.zig` | The UCI reporting side: `info` line building, the MultiPV walk (`searchPv`), `currmove`, `bestmove`, the no-moves line |

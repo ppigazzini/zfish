@@ -376,7 +376,7 @@ stops being a port:
 | `12e807704` | the fail-high recovery goes. Bench 2838585. |
 | `4b89b17c5` | every root move's PV search is floored at depth 1. Bench 2527516. |
 | `d1579d706` | the hybrid step takes any refresh point on the king's half, recovering the boards between (`nnue_acc_update.tryHybridUpdate`): -0.593/-0.381/-0.612/-0.692%. |
-| `4c3a14e8d` | with the root in the tablebases, MultiPV lines sort by `tb_rank` first, raised for a proven mate and lowered for a proven mated-in (`search_id.rootLessTb`). |
+| `4c3a14e8d` | with the root in the tablebases, MultiPV lines sort by `tb_rank` first, raised for a proven mate and lowered for a proven mated-in. `d3d967756` replaces it. |
 | `a37ad9c85` | the capture history is keyed once, before the move (`search_acc.captureEntry`), and the stack keeps the entry. Bench 3231254. |
 | `7924889cb` | each root move's previous line is seeded with the move, so an immediate `stop` reports no bare `pv`. |
 | `8ba621c88` | a root with no legal move waits for `stop` or `ponderhit` under `go infinite`/`go ponder`; the wait after the depth loop was already here. |
@@ -399,6 +399,7 @@ stops being a port:
 | `84420a41c`, `6b78dea35` | quiets of 2 to 64 moves are sorted in one pass on avx512icl (`movepick_sort_avx512.routeQuiets`); -0.5398% retired instructions there, identical machine code at avx2 and sse41 |
 | `fe7fd5b10`, `10aa82cd3` | the threat updates run in ray space on avx512icl (`threats_rayspace_avx512.zig`, which replaces the compress-and-store writer). The mover-square exclusion is left out: that square is always empty in the scanned board. -2.1218% retired instructions there, identical machine code at avx2 and sse41 |
 | `7e90d708f` | the TT and the histories are filled only when a search has written them since the last fill (`EngineObject.dirty`), and a new Worker once rather than twice. zfish drops the fill in the constructor and keeps the one on the Worker's own thread; upstream constructs on that thread and drops the other. -0.0849% avx512icl, -0.0789% avx2, -0.0798% sse41 |
+| `d3d967756` | with the root in the tablebases, the wins are searched as one group and the losses as another, and the best rank leads again at the end of the iteration unless an exact mate does (`search_id_tb.zig`). 648 runs over 3- and 5-man roots, completed and node-limited, match the oracle line for line; tb-root gains `KPvK-group`. |
 
 **They pay, and that is a separate measurement.** Ablating the hybrid step and the shared
 walk together (both routes off, same node count, so one tree with two amounts of work)

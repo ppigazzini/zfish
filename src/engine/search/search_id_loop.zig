@@ -51,7 +51,9 @@ const idIsMate = search_id.idIsMate;
 const idIsMated = search_id.idIsMated;
 const rootLess = search_id.rootLess;
 const stableSortRoot = search_id.stableSortRoot;
-const stableSortRootBy = search_id.stableSortRootBy;
+const search_id_tb = @import("search_id_tb.zig");
+const sameTbGroup = search_id_tb.sameTbGroup;
+const promoteBestTbMove = search_id_tb.promoteBestTbMove;
 const moveToFront = search_id.moveToFront;
 const idElapsed = search_id.idElapsed;
 const fclamp = search_id.fclamp;
@@ -168,11 +170,14 @@ pub fn iterativeDeepening(wl: *worker_layout.WorkerLayout) u8 {
         // Loop over the MultiPV lines.
         id.pv_idx.* = 0;
         while (id.pv_idx.* < multi_pv) : (id.pv_idx.* += 1) {
-            if (id.pv_idx.* == id.pv_last.*) {
+            // Take the group of root moves searched together with this line.
+            if (!wl.tb_config.root_in_tb) {
+                id.pv_last.* = id.root_moves_count;
+            } else if (id.pv_idx.* == id.pv_last.*) {
                 pv_first = id.pv_last.*;
                 id.pv_last.* += 1;
                 while (id.pv_last.* < id.root_moves_count) : (id.pv_last.* += 1) {
-                    if (id.root_moves[id.pv_last.*].tb_rank != id.root_moves[pv_first].tb_rank) break;
+                    if (!sameTbGroup(&id.root_moves[id.pv_last.*], &id.root_moves[pv_first])) break;
                 }
             }
 
@@ -275,27 +280,15 @@ pub fn iterativeDeepening(wl: *worker_layout.WorkerLayout) u8 {
                 }
             }
 
-            if (multi_pv > 1) {
-                // With the root in the tablebases, tb_rank may order the root moves by DTZ:
-                // after a repetition for wins, and for losses with drawing chances. Under
-                // MultiPV that can leave the mate scores out of order, so once the search has
-                // proven a mate or mated-in score, rank that line by it (upstream 4c3a14e8d).
-                // Only a completed search proves one: a stopped iteration can leave the move
-                // it was searching at -VALUE_INFINITE, which reads as mated (666af41fc).
-                if (wl.tb_config.root_in_tb) {
-                    const searched = &id.root_moves[id.pv_idx.*];
-                    if (@atomicLoad(u8, id.stop, .monotonic) == 0 and !searched.isInexact()) {
-                        std.debug.assert(!((searched.tb_rank >= 0 and idIsMated(searched.score)) or
-                            (searched.tb_rank <= 0 and idIsMate(searched.score))));
-                        if (searched.tb_rank > 0 and idIsMate(searched.score)) {
-                            searched.tb_rank = @max(searched.tb_rank, id.root_moves[0].tb_rank);
-                        } else if (searched.tb_rank < 0 and idIsMated(searched.score)) {
-                            for (0..multi_pv) |i| searched.tb_rank = @min(searched.tb_rank, id.root_moves[i].tb_rank);
-                        }
-                    }
-                    stableSortRootBy(search_id.rootLessTb, id.root_moves, 0, id.pv_idx.* + 1);
-                } else stableSortRoot(id.root_moves, pv_first, id.pv_idx.* + 1);
-            }
+            // Sort the PV lines searched so far in this group.
+            stableSortRoot(id.root_moves, pv_first, id.pv_idx.* + 1);
+
+            // Lead with the best tablebase rank at the end of the iteration, unless the best
+            // move has an exact mate score.
+            const cut_off = @atomicLoad(u8, id.stop, .monotonic) != 0;
+            if (wl.tb_config.root_in_tb and sv.isDecisive(id.root_moves[0].tb_score) and
+                (id.pv_idx.* + 1 == multi_pv or cut_off))
+                promoteBestTbMove(id.root_moves[0..id.root_moves_count], id.pv_idx.*, cut_off);
 
             // Having sorted the PV lines searched so far, update the GUI.
             if (main_thread and @atomicLoad(u8, id.stop, .monotonic) == 0 and

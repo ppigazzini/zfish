@@ -105,20 +105,19 @@ pub fn buildTbDtz(gpa: std.mem.Allocator, io: Io, bin: []const u8) ![]u8 {
 /// discrepancies: the missing +rootMoves.size tbHits term, the missing tbScore emit override, and
 /// the hardcoded max_dtz-dtz rank ignoring rankDTZ/dtz_is_dtm).
 ///
-/// NOT gated here: the exact bestmove + nodes. The oracle early-returns (nodes 0) on a rootInTB
-/// decisive win and plays rootMoves[0] (the DTZ tie-break order); zfish still runs the search, so
-/// among equally-optimal TB moves it can pick a different (also-winning) move. That rootInTB
-/// search early-exit is in-search behaviour, so gating zfish's divergent bestmove as a
-/// golden would be fake parity. score + tbhits are robust to it (both engines do 0 in-tree probes
-/// and both override the shown score with tbScore). Threads=1; Interactive read-to-bestmove.
+/// Pin the node count only where a row is about the tree: the search below a decisive tablebase
+/// root is upstream's node for node. Threads=1; Interactive read-to-bestmove.
 pub fn buildTbRoot(gpa: std.mem.Allocator, io: Io, bin: []const u8) ![]u8 {
-    const rows = [_]struct { label: []const u8, fen: []const u8, depth: u8 }{
+    const rows = [_]struct { label: []const u8, fen: []const u8, depth: u8, nodes: bool = false }{
         .{ .label = "KQvK-wtm ", .fen = "4k3/8/8/8/3QK3/8/8/8 w - - 0 1", .depth = 6 },
         .{ .label = "KRvK-wtm ", .fen = "8/8/8/8/8/3k4/8/R2K4 w - - 0 1", .depth = 8 },
         .{ .label = "KPvK-win ", .fen = "8/8/8/8/8/3K4/3P4/3k4 w - - 0 1", .depth = 8 },
         // Reach the root by moves, not by FEN: one reply repeats a position from before it and
         // draws, where the tables alone call every reply lost.
         .{ .label = "KPvK-rept", .fen = "2k5/8/3P4/2K5/8/8/8/8 w - - 0 100 moves c5c6 c8b8 c6b5 b8c8 b5c6 c8b8 c6c5", .depth = 8 },
+        // Rank the wins apart: a repetition behind the root ranks them by DTZ. They are searched
+        // as one group all the same, which only the node count shows.
+        .{ .label = "KPvK-group", .fen = "2k5/8/3P4/2K5/8/8/8/8 w - - 0 100 moves c5c6 c8b8 c6b5 b8c8 b5c6 c8b8", .depth = 10, .nodes = true },
     };
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(gpa);
@@ -143,6 +142,10 @@ pub fn buildTbRoot(gpa: std.mem.Allocator, io: Io, bin: []const u8) ![]u8 {
         try out.print(gpa, "{s} score={s} {?d} tbhits={?d}\n", .{
             r.label, @tagName(sc.score_kind), sc.score_val, sc.tbhits,
         });
+        if (r.nodes) {
+            _ = out.pop(); // reopen the line just closed
+            try out.print(gpa, " nodes={?d}\n", .{sc.nodes});
+        }
         _ = s.finish();
     }
 
