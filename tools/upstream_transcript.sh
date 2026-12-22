@@ -423,10 +423,11 @@ setoption name Threads value 4
 isready
 quit
 ' "taskset -c $mask"
-    run_case "taskset $mask, NumaPolicy 0-1, 1 thread + go" 'setoption name NumaPolicy value 0-1
+    # Hold, and send no `quit`: on one CPU it races the search thread, and either may win.
+    run_case "taskset $mask, NumaPolicy 0-1, 1 thread + go" '# hold 30
+setoption name NumaPolicy value 0-1
 setoption name Threads value 1
 go depth 6
-quit
 ' "taskset -c $mask"
 done
 
