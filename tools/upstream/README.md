@@ -216,6 +216,9 @@ construct zfish does not have:
 | `c1dc534fc` Don't declare per-move variables in (q)search globally | C++ scoping. Its one counterpart, ProbCut passing `true` for the capture flag, compiles to identical code at every tier: the release build's `assert` already tells the optimizer so. |
 | `fc004657c` Optimize general NNUE evaluation | tunes upstream's scalar `ARCH=general-64` loops. The path here below SSSE3 is `@Vector` over the chunked weight layout, which those loops never were. |
 | `83a8f8c6f` Eliminate redundant 64-bit masking in PRNG helper | the `u64` arithmetic in `zobrist.zig` never masked. |
+| `a7af0dc93` Read the weights of the affine layers in bulk | replaces one stream read per weight. `nnue_parse.parseLayer` indexes a slice of the file; there is no stream. |
+| `1dcf318b8` Use large pages for the temporary copy of the network | zfish makes no temporary copy: the file is mapped (read once on Windows) and parsed straight into the `page_alloc` blocks the search reads, which ask for huge pages already. |
+| `10aa82cd3` Small AVX512ICL Speedup, the Makefile half | drops `-funroll-loops` for GCC at avx512icl. No such flag here; the `find_closest` half is ported with `fe7fd5b10`. |
 
 The parts of `22dfb404` (*miscellaneous cleanups*) that did not need porting: `nodes[n].size() == 0`
 -> `empty()` and `threads.size() == 0` -> `empty()` name a C++ container idiom Zig has no
@@ -396,7 +399,7 @@ stops being a port:
 | `64e2b0cea` | upstream adds UCI output tests. The transcript matrix already covered most of them; it gains the two it lacked, `MultiPV` past the legal moves and `UCI_ShowWDL` on and off. |
 | `5898814ff` | the tablebase PV extension could walk forever with `Syzygy50MoveRule` off, playing a drawn line nothing ended. It now stops on a best move that only draws, and `TbConfig.dtz_ranked` says whether DTZ or the WDL fallback ranked the moves. Its `tbprobe.cpp` half is `deebde71`, already here. |
 | `4931c71da` Unify common logic in main search and qsearch | stand pat stores its eval-only entry with no bound, the move loop tests `value < beta` first, and the fail-high smoothing tests the decisive score first. avx512icl -0.0079%, avx2 -0.0054%, sse41 -0.0037%. |
-| `84420a41c`, `6b78dea35` | quiets of 2 to 64 moves are sorted in one pass on avx512icl (`movepick_sort_avx512.routeQuiets`); -0.5398% retired instructions there, identical machine code at avx2 and sse41 |
+| `84420a41c`, `6b78dea35` | quiets of 3 to 64 moves are sorted in one pass on avx512icl (`movepick_sort_avx512.routeQuiets`); -0.5398% retired instructions there, identical machine code at avx2 and sse41 |
 | `fe7fd5b10`, `10aa82cd3` | the threat updates run in ray space on avx512icl (`threats_rayspace_avx512.zig`, which replaces the compress-and-store writer). The mover-square exclusion is left out: that square is always empty in the scanned board. -2.1218% retired instructions there, identical machine code at avx2 and sse41 |
 | `7e90d708f` | the TT and the histories are filled only when a search has written them since the last fill (`EngineObject.dirty`), and a new Worker once rather than twice. zfish drops the fill in the constructor and keeps the one on the Worker's own thread; upstream constructs on that thread and drops the other. -0.0849% avx512icl, -0.0789% avx2, -0.0798% sse41 |
 | `d3d967756` | with the root in the tablebases, the wins are searched as one group and the losses as another, and the best rank leads again at the end of the iteration unless an exact mate does (`search_id_tb.zig`). 648 runs over 3- and 5-man roots, completed and node-limited, match the oracle line for line; tb-root gains `KPvK-group`. |

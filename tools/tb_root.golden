@@ -2,6 +2,6 @@ KQvK-wtm  score=cp 20000 tbhits=30
 KRvK-wtm  score=cp 20000 tbhits=11
 KPvK-win  score=cp 20000 tbhits=5
 KPvK-rept score=cp 0 tbhits=4
-KPvK-group score=mate 3 tbhits=6 nodes=859
+KPvK-group score=mate 3 tbhits=6 nodes=891
 wdl-only-rule50-on  score=cp 0 nodes=192 tbhits=16
 wdl-only-rule50-off score=cp 20000 nodes=156 tbhits=16

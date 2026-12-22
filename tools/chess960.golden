@@ -1,5 +1,5 @@
-search frc-start depth=19 score=cp 24 nodes=300014 bestmove=e2e4
-search frc-mid   depth=22 score=cp 12 nodes=300114 bestmove=g2g3
+search frc-start depth=18 score=cp 18 nodes=300212 bestmove=e2e4
+search frc-mid   depth=23 score=cp 8 nodes=300186 bestmove=c2c3
 castle-OO Fen: qbrnnkrb/pppppppp/8/8/8/8/PPPPPPPP/QBRNNRKB b g - 1 1
 castle-OO Key: 0529B030E9DCED11
 eval frc-start Final evaluation      +0.27 (white side) [with scaled NNUE, ...]
