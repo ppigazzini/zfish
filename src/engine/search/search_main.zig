@@ -377,9 +377,10 @@ pub fn searchImpl(ctx: *const QCtx, pos_ptr: *Position, ss_ptr: *SearchStack, al
                     ss.prior_nmp_fail_high += 1;
                     return null_value;
                 }
-            } else if (null_value < beta and null_value >= beta - 57 and depth >= 2) {
+            } else if (null_value >= beta - 57 and depth >= 2) {
                 // The null move only just failed low, so a real move is likely to hold
                 // beta: search the rest of the node one ply shallower (upstream 96b1f64ec).
+                // A won score at or above beta lands here too (upstream 358d19486).
                 depth -= 1;
             }
         }
