@@ -204,6 +204,7 @@ pub fn searchImpl(ctx: *const QCtx, pos_ptr: *Position, ss_ptr: *SearchStack, al
     ss.stat_score = 0;
     ssAdd(ss, 2).cutoff_cnt = 0;
     ssAdd(ss, 1).prior_nmp_fail_high = 0;
+    ss.eval_record = q_value_none;
 
     // Step 4. Look up the transposition table.
     const excluded_move = ss.excluded_move;
@@ -254,6 +255,19 @@ pub fn searchImpl(ctx: *const QCtx, pos_ptr: *Position, ss_ptr: *SearchStack, al
     // Apply the hindsight reduction adjustments.
     if (prior_reduction >= 3 and !opponent_worsening) depth += 1;
     if (prior_reduction >= 2 and depth >= 2 and static_eval_diff > 166) depth -= 1;
+
+    // Give a ply back to a reduced move whose static-eval gain beats that of every reduced
+    // sibling searched before it. Leave a singular search out: it would fill the record
+    // before the move loop proper starts (upstream 468ae11e4).
+    if (prior_reduction >= 1 and !ss.in_check and !ss1.in_check and ss1.excluded_move == 0) {
+        const gain = -static_eval_diff;
+        if (!qIsValid(ss1.eval_record)) {
+            ss1.eval_record = gain;
+        } else if (gain > ss1.eval_record) {
+            ss1.eval_record = gain;
+            depth += 1;
+        }
+    }
 
     // Step 6. Cut off early on the TT (non-PV). Test the value for validity on every
     // path, not just on a miss: probeTable reads a cluster no lock protects, so a

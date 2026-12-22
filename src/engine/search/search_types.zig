@@ -34,6 +34,9 @@ pub const SearchStack = struct {
     // parent. The parent zeroes its child's counter on entry, so it measures how often
     // Step 10 has cut at this ply while the parent walks its move list.
     prior_nmp_fail_high: i32,
+    // Hold the best static-eval gain any reduced child of this node has shown so far,
+    // `value_none` until one has.
+    eval_record: i32,
 };
 
 /// Re-export CorrectionBundle from the correction_bundle module as the

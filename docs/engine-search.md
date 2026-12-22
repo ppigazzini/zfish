@@ -142,6 +142,7 @@ relative to the current ply through `ssAdd`/`ssSub` (`search_qsearch.zig`):
 | `static_eval`, `stat_score` | The corrected static eval; the move's history score |
 | `move_count`, `cutoff_cnt`, `reduction` | Loop and reduction bookkeeping the parent reads back |
 | `in_check`, `tt_pv`, `tt_hit`, `follow_pv` | Node predicates |
+| `eval_record` | The best static-eval gain among this node's reduced children so far; a child that beats it searches a ply deeper |
 | `capture_entry` | The capture-history entry of this ply's capture, keyed on the board before the move, which the stat score and the prior-capture bonus read back |
 
 `search_ctx.QCtx` is the hot context threaded by pointer through the whole recursion.
@@ -191,7 +192,7 @@ a step is greppable across both trees. Steps 1–13 are `searchImpl`, 14–24 `r
 | --- | --- |
 | 1–3 | Initialize the node; bail on an aborted search, an immediate draw, or `max_ply`; clamp `alpha`/`beta` by mate distance |
 | 4 | Probe the TT |
-| 5 | Compute the static eval, correct it (below), and derive `improving` / `opponent_worsening` |
+| 5 | Compute the static eval, correct it (below), and derive `improving` / `opponent_worsening`; then adjust the depth in hindsight, from the reduction the parent applied and what the eval did since |
 | 6 | Cut off early at a non-PV node on a stored value whose bound covers the window and whose depth suffices; a window-bound mismatch that was the cutoff's only obstacle penalizes the now-useless entry instead |
 | 7 | Probe the tablebases — gated on `worker.tb_config.cardinality`, see [tablebases.md](tablebases.md) |
 | 8 | **Razoring**: an allNode whose eval sits below `alpha - razorMargin(depth)` drops straight into qsearch — a fail-low cutoff, so it is taken at the node type opposite to null-move pruning's cutNode — stood down while `seekMate` holds, so a mate hunt is not razored away |
