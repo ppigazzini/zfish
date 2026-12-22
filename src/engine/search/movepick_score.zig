@@ -93,6 +93,15 @@ const piece_values = [_]i32{
     0, 208, 781, 825, 1276, 2538, 0, 0,
 };
 
+/// Fold a move-ordering weight into the piece values at compile time.
+fn scaledPieceValues(comptime scale: i32) [16]i32 {
+    var values = piece_values;
+    for (&values) |*v| v.* *= scale;
+    return values;
+}
+const captured_values = scaledPieceValues(7);
+const threat_values = scaledPieceValues(20);
+
 pub const ScoreInput = struct {
     raw_move: u16,
     check_bonus: u8,
@@ -155,12 +164,12 @@ pub const MovePickerContext = struct {
 /// the same without materialising the inputs.
 fn scoreValue(comptime kind: u8, input: ScoreInput) i32 {
     return switch (kind) {
-        captures => input.capture_history + 7 * input.captured_piece_value,
+        captures => input.capture_history + input.captured_piece_value,
         // Add the check bonus last, in upstream's term order (c1bca2896).
         quiets => 2 * input.main_history +
             2 * input.pawn_history +
             input.continuation_sum +
-            input.piece_value * 20 * (@as(i32, input.from_threatened) - @as(i32, input.to_threatened)) +
+            input.piece_value * (@as(i32, input.from_threatened) - @as(i32, input.to_threatened)) +
             input.low_ply_bonus +
             @as(i32, input.check_bonus) * 16384,
         evasions => if (input.capture_stage != 0)
@@ -277,7 +286,7 @@ pub fn scoreList(comptime kind: u8, context: *const MovePickerContext, outputs: 
             captures => {
                 input.capture_history =
                     capture_base[@as(usize, piece)][@as(usize, to)][@intFromBool(threats & (@as(u64, 1) << @intCast(to)) != 0)][@as(usize, typeOf(captured_piece))].value;
-                input.captured_piece_value = piece_values[@as(usize, captured_piece)];
+                input.captured_piece_value = captured_values[@as(usize, captured_piece)];
             },
             quiets => {
                 // One element index for all six planes read at [piece][to]. Each of them is
@@ -309,7 +318,7 @@ pub fn scoreList(comptime kind: u8, context: *const MovePickerContext, outputs: 
                 input.to_threatened = @truncate(
                     (threat_by_lesser[piece_type] >> @intCast(to)) & 1,
                 );
-                input.piece_value = piece_values[@as(usize, piece_type)];
+                input.piece_value = threat_values[@as(usize, piece_type)];
 
                 if (ply < low_ply_history_size) {
                     input.low_ply_bonus = @divTrunc(

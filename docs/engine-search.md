@@ -366,7 +366,8 @@ from the `threats` in `StateInfo` (`movegen.threatsBy`, filled on first read); t
 low-ply bonus applies only below `low_ply_history_size` (the constant the scorer reads is
 `movepick_score.zig`'s; `movepick.zig` carries a second copy); the check bonus requires
 both a check square and `seeGe`. Every table base is hoisted out of the per-move loop,
-which is the shape upstream c1bca2896 converged on.
+which is the shape upstream c1bca2896 converged on, and the constant weights on the piece
+values are folded into the tables at comptime.
 
 The tables come from the `MovePickerContext` the caller fills in — main, low-ply,
 capture, up to six continuation pages, and the shared pawn history
