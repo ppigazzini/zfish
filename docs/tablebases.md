@@ -408,8 +408,8 @@ scratch position walked forward from the root:
 1. **Truncate.** Re-rank the legal moves at each ply and keep the PV only while its move still
    holds the best available rank. A repetition, or a drawing move while `Syzygy50MoveRule` is on,
    also ends it. What survives is the prefix whose game outcome is verified.
-2. **Extend.** Keep playing the top-ranked move — minimal DTZ, with opponent mobility as the
-   tie-break — until mate. The mate is optimal only for simple endgames such as KRvK; DTZ
+2. **Extend.** Keep playing the top-ranked move — minimal DTZ, ties going to the move that
+   leaves the fewest replies, a capture counting as a hundred — until mate. The mate is optimal only for simple endgames such as KRvK; DTZ
    minimises the distance to the next zeroing move, not to mate.
 
 Step 2 is bounded by its own terminations — mate, a draw, or the clock — and by **nothing

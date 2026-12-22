@@ -7,6 +7,7 @@
 // reaches this through the tb_extend_source seam, never by import.
 
 const std = @import("std");
+const board_core = @import("board_core");
 const position_port = @import("position");
 const movegen_port = @import("movegen");
 const option_port = @import("option_source");
@@ -18,11 +19,8 @@ const ScratchPosition = root_move_build.ScratchPosition;
 const RankedRootMove = root_move_build.RankedRootMove;
 const rankMovesAt = root_move_build.rankMovesAt;
 const stableSortRankedMovesByTbRank = root_move_build.stableSortRankedMovesByTbRank;
-const loadPositionSnapshot = root_move_build.loadPositionSnapshot;
 
 const value_draw: i32 = 0;
-const castling_move_type: u16 = 3 << 14;
-const en_passant_move_type: u16 = 2 << 14;
 
 /// Correct and extend the PV of a root move holding a tablebase score -- upstream
 /// syzygy_extend_pv (search.cpp:2096). Hold the search PV while each move keeps the best available
@@ -75,11 +73,9 @@ fn opponentMobilityPenalty(scratch: *ScratchPosition, raw_move: u16) !i32 {
 }
 
 fn isCaptureMove(pos: *const position_port.Position, raw_move: u16) bool {
-    const snapshot = loadPositionSnapshot(pos);
-    const to: usize = (raw_move >> 6) & 0x3f;
-    const move_type = raw_move & (3 << 14);
-    return (snapshot.board[to] != 0 and move_type != castling_move_type) or
-        move_type == en_passant_move_type;
+    const move_type = board_core.moveTypeOf(raw_move);
+    return (pos.board[board_core.moveTo(raw_move)] != 0 and move_type != board_core.mt_castling) or
+        move_type == board_core.mt_en_passant;
 }
 
 pub fn syzygyExtendPv(
@@ -205,4 +201,27 @@ pub fn syzygyExtendPv(
     result.timed_out = deadline.expired();
 
     return result;
+}
+
+test "isCaptureMove reads the destination, not the origin" {
+    var pos: position_port.Position = undefined;
+    pos.board = @splat(0);
+    const e1 = 4;
+    const h1 = 7;
+    const e2 = 12;
+    const e7 = 52;
+    pos.board[e1] = 6; // white king
+    pos.board[h1] = 4; // white rook
+    pos.board[e2] = 1; // white pawn
+    pos.board[e7] = 9; // black pawn
+    const make = struct {
+        fn move(from: u16, to: u16) u16 {
+            return (from << 6) | to;
+        }
+    }.move;
+    try std.testing.expect(!isCaptureMove(&pos, make(e2, 20)));
+    try std.testing.expect(isCaptureMove(&pos, make(e2, e7)));
+    // Castling lands on the king's own rook, and en passant on an empty square.
+    try std.testing.expect(!isCaptureMove(&pos, make(e1, h1) | board_core.mt_castling));
+    try std.testing.expect(isCaptureMove(&pos, make(e2, 20) | board_core.mt_en_passant));
 }

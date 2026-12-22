@@ -319,7 +319,7 @@ fn rankRootMovesDtz(
     return .success;
 }
 
-pub fn loadPositionSnapshot(pos: *const position_port.Position) PositionSnapshot {
+fn loadPositionSnapshot(pos: *const position_port.Position) PositionSnapshot {
     var snapshot = std.mem.zeroes(PositionSnapshot);
     position_port.fillSnapshot(pos, &snapshot);
     return snapshot;
