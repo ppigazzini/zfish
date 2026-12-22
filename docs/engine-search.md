@@ -33,6 +33,7 @@ function-pointer seams. For the zones and the module graph, see
 | `search_control.zig` | `checkTime`, `rootUpdate`, `rootTtMove`, `rootInList`, `searchStopped`, `inLastIterPv` |
 | `search_acc.zig` | The per-node accumulator/do-move/eval primitives: `doMoveAcc`, `undoMoveAcc`, `evaluateAcc`, `updateSelDepth` |
 | `search.zig` | The tuned formulas a node prunes and reduces by: margins, the comptime `reductions` table and the `reduction` it feeds, singular thresholds, `seekMate`, aspiration deltas, `valueToTt`/`valueFromTt` |
+| `lmr_history.zig` | `lmrHistory` — the move-loop history scaled into the LMR depth, by reciprocal instead of by divide |
 | `search_stats.zig` | The formulas written back to the tables afterwards: the stat bonus/malus and their per-table scales, the prior-countermove fan-out, the LMR stat-score weighting, `correctionValue` and the correction bonuses with the limit they are a quarter of. Path-imported by `search.zig`, which re-exports it, so callers still read these off `search` |
 | `search_common.zig` | Shared low-level helpers: `workerHistories`, `captureStage`, `moveIsOk`, the `statsUpdate` gravity update, capture-history indexing |
 | **Move ordering** | |

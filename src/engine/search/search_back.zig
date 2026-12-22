@@ -197,7 +197,7 @@ pub inline fn runBack(nd: anytype) i32 {
                     1012 * @as(i32, @atomicLoad(i16, &pawn_row[@as(usize, moved_piece) * 64 + to], .monotonic)), 1024);
                 if (history < search.historyPruneThreshold(depth)) continue;
                 history += @divTrunc(69 * @as(i32, nd.w.main_history[@as(usize, nd.us) * hist_uint16 + move]), 32);
-                lmr_depth += @divTrunc(history, search.lmrDivisor(depth));
+                lmr_depth += search.lmrHistory(history, depth);
                 const fv = search.quietFutilityValue(nd.ss.static_eval, lmr_depth, nd.ss.static_eval > alpha);
                 if (!nd.ss.in_check and lmr_depth < 12 and fv <= alpha) {
                     if (best_value <= fv and !qIsWin(fv)) best_value = fv;

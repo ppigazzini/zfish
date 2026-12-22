@@ -26,6 +26,7 @@ pub const conthistDelta = stats.conthistDelta;
 pub const correctionValue = stats.correctionValue;
 pub const statBonus = stats.statBonus;
 pub const statMalus = stats.statMalus;
+pub const lmrHistory = @import("lmr_history.zig").lmrHistory;
 
 /// Restate the value model rather than importing search_values.zig: Zig gives a file to ONE
 /// module, and search_driver already path-imports that one. Keep the two in step by hand.
@@ -186,14 +187,6 @@ pub fn quietFutilityValue(static_eval: i32, lmr_depth: i32, eval_gt_alpha: bool)
 
 pub fn quietSeeMargin(lmr_depth: i32) i32 {
     return 25 * lmr_depth * lmr_depth;
-}
-
-/// Scale the move-loop history into lmr_depth. (*Scaler): generally, lower divisors
-/// scale well. The tuned 16-entry table this replaced was a parabola in disguise
-/// (upstream ce330df8).
-pub fn lmrDivisor(depth: i32) i32 {
-    const d = @min(depth, 16);
-    return 2989 + 6 * (d - 9) * (d - 8);
 }
 
 /// Adjust the LMR reduction (r) before the reduced search. `value_gt_alpha` must be false
