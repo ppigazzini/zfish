@@ -193,12 +193,13 @@ fn layerStack(pos: *const Position) usize {
 
     const queen_side: u64 = 0x0F0F0F0F0F0F0F0F; // files a..d
     const pawns = pos.by_type_bb[pawn_piece_type];
-    const layout: usize = if (pawns == 0) 2 else if (pawns & queen_side != 0 and pawns & ~queen_side != 0) 0 else 1;
+    const layout = @as(usize, @intFromBool(pawns & queen_side == 0)) + @intFromBool(pawns & ~queen_side == 0);
 
     const not_officers = pawns | pos.by_type_bb[king_piece_type];
-    const officers_white = @popCount(pos.by_color_bb[0] & ~not_officers);
-    const officers_black = @popCount(pos.by_color_bb[1] & ~not_officers);
-    const many: usize = @intFromBool(@max(officers_white, officers_black) >= 2);
+    // Drop one officer a side; whatever is left means that side has two or more.
+    const white = pos.by_color_bb[0] & ~not_officers;
+    const black = pos.by_color_bb[1] & ~not_officers;
+    const many: usize = @intFromBool((white & (white -% 1)) | (black & (black -% 1)) != 0);
 
     return weight_storage.layerStackIndex(((band * 4 + queen_state) * 3 + layout) * 2 + many);
 }
