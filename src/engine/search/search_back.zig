@@ -366,7 +366,7 @@ pub inline fn runBack(nd: anytype) i32 {
     }
 
     // Step 23. Adjust for mate / stalemate / fail-high.
-    if (!qIsDecisive(best_value) and best_value > nd.beta and !qIsDecisive(alpha))
+    if (best_value > nd.beta and !qIsWin(best_value) and !qIsLoss(alpha))
         best_value = @divTrunc(best_value * depth + nd.beta, depth + 1);
 
     if (move_count == 0) {
