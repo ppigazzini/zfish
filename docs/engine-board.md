@@ -196,7 +196,9 @@ threat tables want them, so the oriented word is the table index
 incoming (each square in `sliders`/`incoming` threatens PC on S) — plus
 `processSliders` for the discovered-threat half when `compute_ray` is set.
 
-**Both of its flag parameters are `comptime`.** All six call sites in
+**All of its flag parameters are `comptime`.** `exclude_rays` is true only where a move
+slides a piece, because only there can the other square of the move lie on the ray; every
+other caller compiles the discovered-threat test without it. All six call sites in
 `move_do_pieces.zig` — four of `updatePieceThreats`, two of `updatePieceThreatsRays` —
 pass a literal — `putPiece` true, `removePiece` false, `movePiece` and
 `swapPiece` false then true — and the parameter is read where it costs: inside

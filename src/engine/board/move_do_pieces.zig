@@ -23,7 +23,7 @@ const max_u64: u64 = 0xFFFFFFFFFFFFFFFF;
 
 pub fn removePieceDts(pos: *Position, s: u8, dts: *DirtyThreats) void {
     const pc = pos.board[s];
-    move_do_threats.updatePieceThreats(true, pos, pc, false, s, dts, max_u64);
+    move_do_threats.updatePieceThreats(true, false, pos, pc, false, s, dts, max_u64);
     const bb = sqBb(s);
     pos.by_type_bb[0] ^= bb;
     pos.by_type_bb[pc & 7] ^= bb;
@@ -41,7 +41,7 @@ pub fn putPieceDts(pos: *Position, pc: u8, s: u8, dts: *DirtyThreats) void {
     pos.by_color_bb[pc >> 3] |= bb;
     pos.piece_count[pc] += 1;
     pos.piece_count[(pc >> 3) << 3] += 1;
-    move_do_threats.updatePieceThreats(true, pos, pc, true, s, dts, max_u64);
+    move_do_threats.updatePieceThreats(true, false, pos, pc, true, s, dts, max_u64);
 }
 
 pub fn movePieceDts(pos: *Position, from: u8, to: u8, dts: *DirtyThreats) void {
@@ -54,13 +54,13 @@ pub fn movePieceDts(pos: *Position, from: u8, to: u8, dts: *DirtyThreats) void {
         pos.by_color_bb[pc >> 3] ^= from_to;
         return threats_rayspace_avx512.updateOnMove(&pos.board, pc, from, to, dts);
     }
-    move_do_threats.updatePieceThreats(true, pos, pc, false, from, dts, from_to);
+    move_do_threats.updatePieceThreats(true, true, pos, pc, false, from, dts, from_to);
     pos.by_type_bb[0] ^= from_to;
     pos.by_type_bb[pc & 7] ^= from_to;
     pos.by_color_bb[pc >> 3] ^= from_to;
     pos.board[from] = 0;
     pos.board[to] = pc;
-    move_do_threats.updatePieceThreats(true, pos, pc, true, to, dts, from_to);
+    move_do_threats.updatePieceThreats(true, true, pos, pc, true, to, dts, from_to);
 }
 
 pub fn swapPieceDts(pos: *Position, s: u8, pc: u8, dts: *DirtyThreats) void {
@@ -84,8 +84,8 @@ pub fn swapPieceDts(pos: *Position, s: u8, pc: u8, dts: *DirtyThreats) void {
     // contract that permits it.
     putPiece(pos, pc, s);
     const rays = move_do_threats.threatRays(pos, s);
-    move_do_threats.updatePieceThreatsRays(false, pos, old, false, s, dts, max_u64, rays);
-    move_do_threats.updatePieceThreatsRays(false, pos, pc, true, s, dts, max_u64, rays);
+    move_do_threats.updatePieceThreatsRays(false, false, pos, old, false, s, dts, max_u64, rays);
+    move_do_threats.updatePieceThreatsRays(false, false, pos, pc, true, s, dts, max_u64, rays);
 }
 
 pub fn removePiece(pos: *Position, s: u8) void {

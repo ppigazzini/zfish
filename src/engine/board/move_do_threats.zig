@@ -51,6 +51,7 @@ fn processSliders(
     s: u8,
     pc: u8,
     comptime put_piece: bool,
+    comptime exclude_rays: bool,
     no_rays: u64,
     slider_attacks: u64,
     occupied_no_k: u64,
@@ -63,7 +64,7 @@ fn processSliders(
         const slider = pos.board[slider_sq];
         const ray = bitboard.rayPass(slider_sq, s);
         const discovered = ray & slider_attacks & occupied_no_k;
-        if (discovered != 0 and (ray & no_rays) != no_rays) {
+        if (discovered != 0 and (!exclude_rays or (ray & no_rays) != no_rays)) {
             const tsq: u8 = @intCast(@ctz(discovered));
             const tpc = pos.board[tsq];
             if (canSliderThreat(tpc, slider))
@@ -92,6 +93,7 @@ pub fn threatRays(pos: *const Position, s: u8) bitboard.DualAttacks {
 
 pub fn updatePieceThreats(
     comptime compute_ray: bool,
+    comptime exclude_rays: bool,
     pos: *const Position,
     pc: u8,
     comptime put_piece: bool,
@@ -106,7 +108,7 @@ pub fn updatePieceThreats(
         std.debug.assert(no_rays == std.math.maxInt(u64));
         return threats_rayspace_avx512.updateOnPiece(put_piece, &pos.board, pc, s, dts);
     }
-    updatePieceThreatsRays(compute_ray, pos, pc, put_piece, s, dts, no_rays, threatRays(pos, s));
+    updatePieceThreatsRays(compute_ray, exclude_rays, pos, pc, put_piece, s, dts, no_rays, threatRays(pos, s));
 }
 
 /// `updatePieceThreats` with the ray pair supplied, for the one caller that runs two scans
@@ -131,6 +133,7 @@ pub fn updatePieceThreats(
 /// dirty-threat list, so the shared pair has to be named and passed.
 pub fn updatePieceThreatsRays(
     comptime compute_ray: bool,
+    comptime exclude_rays: bool,
     pos: *const Position,
     pc: u8,
     comptime put_piece: bool,
@@ -163,7 +166,7 @@ pub fn updatePieceThreatsRays(
     // Kings emit no direct threats.
     if (pt == king_pt) {
         if (compute_ray)
-            processSliders(pos, dts, sliders, s, pc, put_piece, no_rays, slider_attacks, occupied_no_k, false);
+            processSliders(pos, dts, sliders, s, pc, put_piece, exclude_rays, no_rays, slider_attacks, occupied_no_k, false);
         return;
     }
 
@@ -214,7 +217,7 @@ pub fn updatePieceThreatsRays(
     }
 
     if (compute_ray) {
-        processSliders(pos, dts, sliders, s, pc, put_piece, no_rays, slider_attacks, occupied_no_k, true);
+        processSliders(pos, dts, sliders, s, pc, put_piece, exclude_rays, no_rays, slider_attacks, occupied_no_k, true);
     } else {
         incoming |= direct_sliders;
     }
