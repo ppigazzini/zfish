@@ -18,7 +18,7 @@
 //!     awaited with stdin still open, so an exit on end-of-input cannot pass for a refusal;
 //!   * it does not hang. A cyclic btree is a HANG rather than a crash, which is the one failure
 //!     class a crash-oriented fuzzer reports as a timeout instead of a bug -- so the search is
-//!     depth-limited and a wedge fails the run through the aggregate's own timeout.
+//!     bounded and a wedge fails the run through the aggregate's own timeout.
 //!
 //! THE CONTROL IS THE SAME TABLE UNTOUCHED, and it has to answer: an engine that refused every
 //! table, or died at `go`, would otherwise pass the whole battery.
@@ -259,16 +259,21 @@ fn writeFixture(gpa: std.mem.Allocator, io: Io, dir: Io.Dir, f: Fixture) !bool {
 
 /// Point SyzygyPath at the fixture directory and search `fen`, in a caller-owned script.
 ///
-/// Depth-limited on purpose. This gate exists to prove a PARSER refuses a file; a deep search
-/// would trade that signal for wall clock.
+/// Depth-limited on one thread, on purpose. This gate exists to prove a PARSER refuses a file; a
+/// deep search would trade that signal for wall clock.
+///
+/// On several threads a fixed depth is not one tree: the main thread can finish depth 6 before any
+/// thread meets the table, and an engine that never opened it answers, rightly. Bound that search
+/// by time, which a refusal ends within milliseconds.
 fn searchScript(gpa: std.mem.Allocator, fen: []const u8, threads: usize) ![]u8 {
+    const limit = if (threads == 1) "depth 6" else "movetime 10000";
     return gpa.print(
         \\setoption name Threads value {d}
         \\setoption name SyzygyPath value {s}
         \\position fen {s}
-        \\go depth 6
+        \\go {s}
         \\
-    , .{ threads, fixture_dir, fen });
+    , .{ threads, fixture_dir, fen, limit });
 }
 
 /// Drive one bad table: the engine must name the file on stderr and exit 1, with no bestmove.
