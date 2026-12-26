@@ -382,8 +382,8 @@ fn reductionEntry(i: usize) u16 {
 pub inline fn reduction(i: bool, d: i32, mn: i32) i32 {
     const reduction_scale: u32 =
         @as(u32, reductions[@intCast(d)]) * @as(u32, reductions[@intCast(mn)]);
-    const improving_term: u32 = @as(u32, @intFromBool(!i)) * reduction_scale * 193 / 512;
-    return @as(i32, @intCast(reduction_scale + improving_term)) + 961;
+    const factor: u32 = if (i) 512 else 512 + 193;
+    return @as(i32, @intCast(reduction_scale * factor / 512)) + 961;
 }
 
 // --- tests --------------------------------------------------------------
