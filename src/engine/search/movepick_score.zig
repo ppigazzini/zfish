@@ -146,6 +146,7 @@ pub const MovePickerState = struct {
     end_bad_captures: usize,
     end_captures: usize,
     end_generated: usize,
+    bad_quiets: usize,
     moves: [*]SortEntry,
 };
 

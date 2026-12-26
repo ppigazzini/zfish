@@ -269,6 +269,8 @@ pub fn nextMove(state: *MovePickerState, context: *const MovePickerContext) u16 
                         }
                     }
 
+                    // Below the depth that stops the walk, a loser may sit anywhere in the list.
+                    state.bad_quiets = if (-3560 * state.depth <= good_quiet_threshold) state.cur else state.end_captures;
                     state.cur = 0;
                     state.end_cur = state.end_bad_captures;
                     state.stage = bad_capture;
@@ -278,7 +280,7 @@ pub fn nextMove(state: *MovePickerState, context: *const MovePickerContext) u16 
                         return move;
                     }
 
-                    state.cur = state.end_captures;
+                    state.cur = state.bad_quiets;
                     state.end_cur = state.end_generated;
                     state.stage = bad_quiet;
                 }

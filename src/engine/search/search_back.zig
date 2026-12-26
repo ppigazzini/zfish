@@ -127,6 +127,7 @@ pub inline fn runBack(nd: anytype) i32 {
         .end_bad_captures = 0,
         .end_captures = 0,
         .end_generated = 0,
+        .bad_quiets = 0,
         .moves = nd.mp_moves,
     };
     const mp_ctx = movepick.MovePickerContext{

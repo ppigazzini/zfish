@@ -254,6 +254,7 @@ pub fn qsearchImpl(ctx: *const QCtx, pos_ptr: *Position, ss_ptr: *SearchStack, a
         .end_bad_captures = 0,
         .end_captures = 0,
         .end_generated = 0,
+        .bad_quiets = 0,
         .moves = &mp_moves,
     };
     const mp_ctx = movepick.MovePickerContext{

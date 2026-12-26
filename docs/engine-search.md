@@ -325,7 +325,9 @@ score and demotes the failures into the bad-capture region in place. `quiet_init
 generates quiets and *partially* sorts them — `partialInsertionSort` only inserts
 entries at or above a depth-scaled limit, leaving the tail unordered — so
 `good_quiet` walks the sorted head and `bad_quiet` sweeps the remainder after the bad
-captures. `skip_quiets`, set by the caller's move-count pruning, short-circuits both
+captures. Where the limit lies at or below the good-quiet threshold, every move behind the
+first loser is a loser, so the sweep starts where the good walk stopped; above it a loser may
+sit anywhere and the sweep starts at the first quiet. `skip_quiets`, set by the caller's move-count pruning, short-circuits both
 quiet stages.
 
 At `use_avx512_sort` (AVX512F + AVX512DQ — `movepick_sort_avx512.zig`),
