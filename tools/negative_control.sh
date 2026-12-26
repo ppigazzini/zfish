@@ -49,13 +49,14 @@ cd "$REPO" || exit 2
 TIMEOUT="${NEGCTL_TIMEOUT:-900}"
 
 BACKUP_DIR="$(mktemp -d)"
+GATE_LOG="$(mktemp)" # not in BACKUP_DIR: restore_all copies all of that into the tree
 restore_all() {
     local f rel
     while IFS= read -r -d '' f; do
         rel="${f#"$BACKUP_DIR"/}"
         cp "$f" "$REPO/$rel" 2>/dev/null || true
     done < <(find "$BACKUP_DIR" -type f -print0 2>/dev/null)
-    rm -rf "$BACKUP_DIR"
+    rm -rf "$BACKUP_DIR" "$GATE_LOG"
 }
 # An EXIT trap, not a tidy-up at the end: a run killed mid-mutation must still put the tree
 # back. Cover the signals a CI cancel and a Ctrl-C actually send.
@@ -153,6 +154,14 @@ PY
 
 fail_rig() { printf '  RIG   %s -- %s\n' "$1" "$2"; printf '        This is a RIG FAULT, not a gate verdict.\n'; RIG=$((RIG + 1)); }
 
+# Run a gate that has to be green, and print the end of what it said when it is not: a rig fault
+# on a runner nobody can log into is only as good as the reason it leaves in the log.
+green() {
+    timeout "$TIMEOUT" zig build "$1" > "$GATE_LOG" 2>&1 && return 0
+    tail -n 12 "$GATE_LOG" | sed 's/^/        | /'
+    return 1
+}
+
 DETECTED=0; MISSED=0; RIG=0; RAN=0; SKIPPED=0
 MUTATED=()
 NARROWED=()
@@ -177,7 +186,7 @@ printf 'negative-control: bounded at %ss per gate run\n' "$TIMEOUT"
 for row in "${ROWS[@]}"; do
     IFS='|' read -r gate _ _ _ _ <<<"$row"
     wanted "$gate" || continue
-    if ! timeout "$TIMEOUT" zig build "$gate" >/dev/null 2>&1; then
+    if ! green "$gate"; then
         fail_rig "$gate" "the gate is RED BEFORE any mutation; nothing here would mean anything"
         continue
     fi
@@ -246,7 +255,7 @@ for row in "${ROWS[@]}"; do
     IFS='|' read -r gate _ _ _ _ <<<"$row"
     wanted "$gate" || continue
     narrowed "$gate" && continue
-    timeout "$TIMEOUT" zig build "$gate" >/dev/null 2>&1 ||
+    green "$gate" ||
         fail_rig "$gate" "still RED after restore -- the tree did not come back"
 done
 
