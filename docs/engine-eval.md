@@ -19,11 +19,11 @@ for the same position.
 | `nnue_weight_storage.zig` | the weight arenas (`ftStorage`, `layerStorage`), the loaded net's layer-stack table (`LayerStackTable`) and the loaded net's name (`nnCurrent`) |
 | `nnue_hash.zig` | the net-identity hashes: `hashBytes` (MurmurHash2-64A), the feature-transformer / architecture / network hash values, and the content hashes |
 | **feature transformer** | |
-| `nnue_feature.zig` | the FullThreats feature set and K32H3 indexing: `halfMakeIndex`, `halfBlock`, `fullMakeIndex`, the changed/active index lists (including the both-perspectives producer), and the refresh predicates; re-exports the PP_3Wide surface |
+| `nnue_feature.zig` | the FullThreats feature set and K32H3 indexing: `halfMakeIndex`, `halfBlock`, `threatIndex`, the changed/active index lists (including the both-perspectives producer), and the refresh predicates; re-exports the PP_3Wide surface |
 | `nnue_feature_pp.zig` | the PP_3Wide (pawn-pair) feature set: `ppMakeIndex`, its active/changed producers, and the both-perspectives topology walk |
 | `nnue_feature_write_avx512.zig` | `writeIndices` — the AVX512VBMI+VBMI2 vector fast path for the refresh-time K32H3 removed/added index write |
 | `nnue_feature_bb.zig` | the bitboard/attack math and comptime index tables `nnue_feature.zig` builds on |
-| `nnue_feature_luts.zig` | the full-threat feature set's threat-index lookup tables — `threat_lut1` (flat, indexed by the record's attacker/attacked byte) and `threat_lut2` (one u16 plane per attacker piece type), both built in one comptime pass whose plane walk also yields each piece type's feature count; the K32H3 `king_buckets` and `half_offsets`; the one orientation table (`orient_tbl`) all three feature sets read; and the piece/square constants they share |
+| `nnue_feature_luts.zig` | the full-threat feature set's threat-index lookup tables — `threat_attack` (one flat u16 table, indexed by the record's low fifteen bits: attacker type, from, to; its top bit holds `from < to`) and `threat_pair` (indexed by the record's attacked/attacker byte and that bit), both built in one comptime pass whose attack walk also yields each piece type's feature count; the K32H3 `king_buckets` and `half_offsets`; the one orientation table (`orient_tbl`) all three feature sets read; and the piece/square constants they share |
 | `nnue_ft.zig` | the two typed `FeatureTransformer` weight accessors (psq, threat + pawn-pair), over the byte offsets `nnue_dimensions.zig` owns — it derives none of its own |
 | **accumulator** | |
 | `nnue_acc_layout.zig` | the accumulator-stack byte layout: strides, diff records, the per-slot K32H3 block record, the `AccumulatorStack` handle, every state/diff accessor, and `findLastUsable` |
@@ -148,7 +148,7 @@ The net has **three feature sets**. Their dimensions are pinned in
 | Feature set | Dimensions | Index | Weights |
 | --- | --- | --- | --- |
 | PSQ (K32H3: 3 piece-square blocks × 32 own-king buckets, horizontally mirrored) | `psq_feature_dimensions = 67584` (`psq_blocks` × `psq_block_dimensions = 22528`) | `halfMakeIndex` — `square ^ half_offsets[perspective * 64 + ksq][pc]`, one comptime row holding orientation + `piece_square_index` + `king_buckets`; the index is relative to its block | `i8` |
-| Threats (full threats: attacker × attacked × from × to) | `threat_dimensions = 59808` | `fullMakeIndex` — LUT over the oriented attacker/attacked pair and move | `i8` |
+| Threats (full threats: attacker × attacked × from × to) | `threat_dimensions = 59808` | `threatIndex` — two table reads, both addressed by fields of the oriented record | `i8` |
 | Pawn pairs (PP_3Wide: pairs of pawns on the same or an adjacent file, ranks 2–7) | `pp_dimensions = 4560` | `ppMakeIndex` — triangular index of the two oriented pawn ids, base `pp_index_base = 59808` | `i8` |
 
 **K32H3's block** is a property of the board and the perspective, not of the square
@@ -422,7 +422,8 @@ one pass. The threat list routing lives out of line in
 `nnue_feature.fullAppendChanged` (upstream's `append_changed_indices` keeps the same
 boundary): each packed record is oriented by one xor with a per-walk mask —
 `threatRouteMask` folds the orientation, the color swap and the walk direction into
-it, so the record's sign bit alone routes the index into removed or added.
+it, so the record's sign bit alone routes the index into removed or added. The oriented
+word addresses both threat tables as it is, so no field is unpacked on the way.
 `nnue_feature.ppAppendChanged` then appends the pawn-pair delta — the pairs touching a
 changed pawn, computed from the ply's before/after pawn bitboards — onto the **same**
 removed/added lists (their indices continue past the threats into the shared weight

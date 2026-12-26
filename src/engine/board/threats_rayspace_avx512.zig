@@ -262,10 +262,10 @@ const Discoveries = struct { sliders: u64, victims: u64 };
 // ---- records ----------------------------------------------------------------
 
 // Place the packed DirtyThreat's fields (move_do_threats.addDirtyThreat).
-const shift_attacker_sq = 0;
-const shift_victim_sq = 8;
+const shift_victim_sq = 0;
+const shift_attacker_sq = 6;
+const shift_attacker = 12;
 const shift_victim = 16;
-const shift_attacker = 20;
 const shift_add = 31;
 
 /// Compress the bytes `slots` selects to the front and widen the first `n`, shifted into place.
@@ -394,7 +394,7 @@ fn listThreats(board: *const Board, out: *std.ArrayList(u32)) void {
                 const to: u32 = @intCast(rank * 8 + file);
                 const victim = board[to];
                 if (victim == 0 and pt != pawn_pt and pt != knight_pt) continue;
-                const record = (@as(u32, pc) << 20) | (@as(u32, victim) << 16) | (to << 8) | @as(u32, @intCast(s));
+                const record = (@as(u32, victim) << shift_victim) | (@as(u32, pc) << shift_attacker) | (@as(u32, @intCast(s)) << shift_attacker_sq) | (to << shift_victim_sq);
                 if (victim != 0 and isEncoded(record)) out.appendAssumeCapacity(record);
                 break;
             }
@@ -404,7 +404,7 @@ fn listThreats(board: *const Board, out: *std.ArrayList(u32)) void {
 
 fn isEncoded(record: u32) bool {
     const victim = (record >> 16) & 7;
-    return switch ((record >> 20) & 7) {
+    return switch ((record >> shift_attacker) & 7) {
         pawn_pt => victim == knight_pt or victim == rook_pt,
         bishop_pt, rook_pt => victim != queen_pt and victim != king_pt,
         else => victim != king_pt,

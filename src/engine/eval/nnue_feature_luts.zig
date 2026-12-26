@@ -1,7 +1,7 @@
 // Provide the threat-index lookup tables of the full-threat feature set.
 //
 // Split from nnue_feature.zig on the 500-line lint: everything here is comptime
-// table construction (the threat_lut1/threat_lut2 tables the index formulas read, built
+// table construction (the threat_pair/threat_attack tables threatIndex reads, built
 // in one pass) plus the piece/square constants the builder and the index formulas share.
 // nnue_feature.zig re-imports the lot; no logic changed in the move.
 
@@ -32,23 +32,23 @@ const pawnAttacksOnly = nnue_feature_bb.pawnAttacksOnly;
 const pseudoAttacks = nnue_feature_bb.pseudoAttacks;
 const squareBb = nnue_feature_bb.squareBb;
 
-/// Hold the two tables a threat index sums -- upstream's ThreatLUTs.
+/// Hold the two tables a threat index sums.
 const ThreatLuts = struct {
-    /// [attacker][attacked][from < to]
-    lut1: [16][16][2]u32,
-    /// [piece type][from * 64 + to]
-    lut2: [8][64 * 64]u16,
+    /// [attacked][attacker][from < to]
+    pair: [16][16][2]u32,
+    /// [((piece type * 64) + from) * 64 + to]
+    attack: [8 * 64 * 64]u16,
 };
 
 /// Build both threat tables in one pass -- upstream's `init_threat_luts` (a1e94f955). The
-/// lut2 walk already runs each piece type's feature count up, from by from, so lut1 reads
+/// attack walk already runs each piece type's feature count up, from by from, so pair reads
 /// that total instead of recounting it per piece. A white and a black attacker of one type
 /// share a plane: a pawn's two colours attack in opposite directions, and `to < from` says
 /// which one moved, so the pawn plane counts the black pawn's attacks below `from` and the
 /// white pawn's above -- and the two colours' totals agree, so the white walk counts both.
 fn initThreatLuts() ThreatLuts {
     @setEvalBranchQuota(4_000_000);
-    var tables: ThreatLuts = .{ .lut1 = std.mem.zeroes([16][16][2]u32), .lut2 = std.mem.zeroes([8][64 * 64]u16) };
+    var tables: ThreatLuts = .{ .pair = std.mem.zeroes([16][16][2]u32), .attack = std.mem.zeroes([8 * 64 * 64]u16) };
     var offsets = std.mem.zeroes([8]u32);
 
     for ([_]u8{ pawn_piece_type, knight_piece_type, bishop_piece_type, rook_piece_type, queen_piece_type, king_piece_type }) |pt| {
@@ -61,7 +61,9 @@ fn initThreatLuts() ThreatLuts {
                     pawnAttacksOnly(black, from)
                 else
                     pawnAttacksOnly(white, from);
-                tables.lut2[pt][from * 64 + to] = @intCast(offset + constexprPopcount((squareBb(to) - 1) & attacks));
+                const nth: u16 = @intCast(offset + constexprPopcount((squareBb(to) - 1) & attacks));
+                if (nth > threat_attack_mask) @compileError("a threat offset reaches the bit `from < to` takes");
+                tables.attack[(@as(usize, pt) * 64 + from) * 64 + to] = nth | (@as(u16, @intFromBool(from < to)) << threat_less_shift);
             }
 
             if (pt != pawn_piece_type) {
@@ -86,13 +88,13 @@ fn initThreatLuts() ThreatLuts {
             const semi_excluded = attacker_type == attacked_type and (enemy or attacker_type != pawn_piece_type);
             // An excluded pair has no feature: its slot would be negative, and a u32 refuses it.
             if (map_value < 0) {
-                tables.lut1[attacker][attacked] = .{ full_dimensions, full_dimensions };
+                tables.pair[attacked][attacker] = .{ full_dimensions, full_dimensions };
                 continue;
             }
 
             const feature_slot: u32 = @intCast(colorOf(attacked) * (valid_targets / 2) + map_value);
             const feature = cumulative_offset + feature_slot * cumulative_piece_offset;
-            tables.lut1[attacker][attacked] = .{ feature, if (semi_excluded) full_dimensions else feature };
+            tables.pair[attacked][attacker] = .{ feature, if (semi_excluded) full_dimensions else feature };
         }
 
         cumulative_offset += valid_targets * cumulative_piece_offset;
@@ -184,14 +186,17 @@ pub const full_map = [6][6]i32{
 
 const threat_luts = initThreatLuts();
 
-/// Flatten lut1 by the byte a dirty-threat record already carries in bits 16-23,
-/// `attacker << 4 | attacked`: threat_lut1[pair * 2 + less] -- upstream's ThreatLUTs.lut1,
-/// read through `&lut1[0][0]` (b877fbde5).
-pub const threat_lut1: [16 * 16 * 2]u32 align(64) = @bitCast(threat_luts.lut1);
+/// Read the pair table by the byte a dirty-threat record carries in bits 12-19,
+/// `attacked << 4 | attacker`: threat_pair[byte][from < to]. The columns are upstream's
+/// ThreatLUTs.lut1 (b877fbde5).
+pub const threat_pair: [16 * 16][2]u32 align(64) = @bitCast(threat_luts.pair);
 
-/// Read one u16 plane per attacker piece TYPE, with the per-from offset folded in --
-/// upstream's ThreatLUTs.lut2: threat_lut2[type][from * 64 + to] (b877fbde5).
-pub const threat_lut2: [8][64 * 64]u16 align(64) = threat_luts.lut2;
+/// Read the attack table by the record's low fifteen bits, `type << 12 | from << 6 | to`.
+/// The values are upstream's ThreatLUTs.lut2; the free top bit holds `from < to`, the
+/// second subscript of threat_pair.
+pub const threat_attack: [8 * 64 * 64]u16 align(64) = threat_luts.attack;
+pub const threat_less_shift = 15;
+pub const threat_attack_mask = (1 << threat_less_shift) - 1;
 
 pub const ps_nb: u32 = 11 * 64;
 /// FullThreats::Dimensions (SFNNv16): the threat feature count, also PP_3Wide's IndexBase.

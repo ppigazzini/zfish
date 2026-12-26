@@ -40,15 +40,6 @@ pub const HalfThreatParams = struct {
     king_square: u8,
 };
 
-pub const FullThreatParams = struct {
-    perspective: u8,
-    attacker: u8,
-    from_sq: u8,
-    to_sq: u8,
-    attacked: u8,
-    king_square: u8,
-};
-
 /// Index a K32H3 feature WITHIN its block -- upstream K32H3::make_index: the square xor'd
 /// with one entry of half_offsets, which folds the orientation, the piece-square base and
 /// the king bucket into a single u16. The block is not in the index; it picks the run of
@@ -76,22 +67,19 @@ pub fn halfRequiresRefresh(diff: HalfDiff, perspective: u8, block_before: u8, bl
     return diff.pc == makePiece(perspective, king_piece_type) or block_before != block_after;
 }
 
-pub fn fullMakeIndex(params: FullThreatParams) u32 {
-    const orientation: u8 = orient_tbl[params.king_square] ^ (56 *% params.perspective);
-    const from_oriented: usize = params.from_sq ^ orientation;
-    const to_oriented: usize = params.to_sq ^ orientation;
-    const swap: u8 = 8 * params.perspective;
-    const attacker_oriented: usize = params.attacker ^ swap;
-    const attacked_oriented: usize = params.attacked ^ swap;
-    const less: usize = @intFromBool(from_oriented < to_oriented);
-    return threat_lut1[(attacker_oriented * 16 + attacked_oriented) * 2 + less] +
-        threat_lut2[attacker_oriented & 7][from_oriented * 64 + to_oriented];
+/// Index the threat a dirty-threat record names, once `threatRouteMask` has oriented it.
+/// The record's low fifteen bits are its place in the attack table, and the byte above the
+/// two squares is its row of the pair table. A pair that names no feature indexes at or past
+/// `full_dimensions`, which every caller drops. Bit 31 is not read.
+pub inline fn threatIndex(oriented: u32) u32 {
+    const entry: u32 = threat_attack[oriented & 0x7fff];
+    return threat_pair[(oriented >> 12) & 0xff][entry >> threat_less_shift] + (entry & threat_attack_mask);
 }
 
 /// Build the mask that orients a whole dirty-threat record in ONE xor: every
-/// oriented operand of fullMakeIndex is a per-field xor whose field never
-/// crosses its byte lane -- from^orientation (bits 0-7), to^orientation
-/// (8-15), attacked^swap (16-19), attacker^swap (20-23) -- so broadcasting
+/// oriented operand of threatIndex is a per-field xor whose field never
+/// crosses its own lane -- to^orientation (bits 0-5), from^orientation
+/// (6-11), attacker^swap (12-15), attacked^swap (16-19) -- so broadcasting
 /// orientation and swap onto their field offsets folds the per-entry work to
 /// `record ^ mask`. Bit 31 carries the routing polarity: xor it with !forward
 /// so a set sign bit always means "append to added" (upstream
@@ -102,7 +90,7 @@ pub fn fullMakeIndex(params: FullThreatParams) u32 {
 pub fn threatRouteMask(perspective: u8, king_square: u8, forward: bool) u32 {
     const orientation: u32 = orient_tbl[king_square] ^ (56 * @as(u32, perspective));
     const swap: u32 = 8 * @as(u32, perspective);
-    return (orientation * 0x0101) | (swap << 16) | (swap << 20) |
+    return orientation | (orientation << 6) | (swap << 12) | (swap << 16) |
         (if (forward) 0 else @as(u32, 0x8000_0000));
 }
 
@@ -126,13 +114,7 @@ pub noinline fn fullAppendChanged(
     var added_len: usize = 0;
     for (values) |raw| {
         const x = raw ^ mask;
-        // Read the attacker/attacked byte pre-doubled -- shift one bit less and mask the
-        // low bit away -- so [pair2 + less] indexes threat_lut1 without a separate scale.
-        const pair2: usize = (x >> 15) & 0x1fe;
-        const from: usize = x & 0xff;
-        const to: usize = (x >> 8) & 0xff;
-        const less: usize = @intFromBool(from < to);
-        const index = threat_lut1[pair2 + less] + threat_lut2[(x >> 20) & 7][(from << 6) | to];
+        const index = threatIndex(x);
         if (index >= full_dimensions) continue;
         if ((x >> 31) != 0) {
             added_out[added_len] = index;
@@ -177,19 +159,13 @@ pub noinline fn fullAppendChangedBoth(
     for (values) |raw| {
         const k: usize = raw >> 31;
 
-        const xw = raw ^ white_mask;
-        const wfrom: usize = xw & 0xff;
-        const wto: usize = (xw >> 8) & 0xff;
-        const w_index = threat_lut1[((xw >> 15) & 0x1fe) + @intFromBool(wfrom < wto)] + threat_lut2[(xw >> 20) & 7][(wfrom << 6) | wto];
+        const w_index = threatIndex(raw ^ white_mask);
         if (w_index < full_dimensions) {
             w_out[k][w_len[k]] = w_index;
             w_len[k] += 1;
         }
 
-        const xb = raw ^ black_mask;
-        const bfrom: usize = xb & 0xff;
-        const bto: usize = (xb >> 8) & 0xff;
-        const b_index = threat_lut1[((xb >> 15) & 0x1fe) + @intFromBool(bfrom < bto)] + threat_lut2[(xb >> 20) & 7][(bfrom << 6) | bto];
+        const b_index = threatIndex(raw ^ black_mask);
         if (b_index < full_dimensions) {
             b_out[k][b_len[k]] = b_index;
             b_len[k] += 1;
@@ -219,7 +195,7 @@ pub fn fullAppendActive(
 
     // Restrict each attacker's targets to the piece types its full_map row can
     // ever index in range -- upstream append_active_indices' pawnTargets /
-    // minorSliderTargets / queenTargets -- so no fullMakeIndex call is spent on
+    // minorSliderTargets / queenTargets -- so no threatIndex call is spent on
     // a target the `< full_dimensions` filter would discard (kings are never
     // targets; pawns now threaten only knights and rooks -- pawn-pawn pairs moved
     // to the PP_3Wide feature set; bishops and rooks never threaten queens). The
@@ -229,15 +205,16 @@ pub fn fullAppendActive(
     const queen_targets = minor_slider_targets | by_type[queen_piece_type];
 
     result.len = 0;
+    const mask = threatRouteMask(perspective, king_square, true);
 
     // Both colours' pawn attacks first, one call per direction -- upstream 68f7925d. The
     // colour loop below is absolute (WHITE, BLACK) rather than perspective-relative: the
     // accumulator SUMS the rows this list names, so the order it names them in is not an
     // observable.
-    appendActivePawnThreats(result, pieces, pawn_targets, by_color[white] & pawns, perspective, white, king_square, north_east);
-    appendActivePawnThreats(result, pieces, pawn_targets, by_color[white] & pawns, perspective, white, king_square, north_west);
-    appendActivePawnThreats(result, pieces, pawn_targets, by_color[black] & pawns, perspective, black, king_square, south_west);
-    appendActivePawnThreats(result, pieces, pawn_targets, by_color[black] & pawns, perspective, black, king_square, south_east);
+    appendActivePawnThreats(result, pieces, pawn_targets, by_color[white] & pawns, mask, white, north_east);
+    appendActivePawnThreats(result, pieces, pawn_targets, by_color[white] & pawns, mask, white, north_west);
+    appendActivePawnThreats(result, pieces, pawn_targets, by_color[black] & pawns, mask, black, south_west);
+    appendActivePawnThreats(result, pieces, pawn_targets, by_color[black] & pawns, mask, black, south_east);
 
     var color: u8 = 0;
 
@@ -254,7 +231,7 @@ pub fn fullAppendActive(
                 var attacks = attacksBb(piece_type, from, occupied) & targets;
                 while (attacks != 0) {
                     const to = popLsb(&attacks);
-                    appendFullActiveIndex(result, perspective, attacker, from, to, pieces[to], king_square);
+                    appendFullActiveIndex(result, mask, attacker, from, to, pieces[to]);
                 }
             }
         }
@@ -273,20 +250,18 @@ fn appendActivePawnThreats(
     pieces: []const u8,
     pawn_targets: u64,
     color_pawns: u64,
-    perspective: u8,
+    mask: u32,
     color: u8,
-    king_square: u8,
     attack_dir: i8,
 ) void {
     const attacker = makePiece(color, pawn_piece_type);
-    processPawnAttacks(result, perspective, attacker, king_square, pieces, shift(attack_dir, color_pawns) & pawn_targets, attack_dir);
+    processPawnAttacks(result, mask, attacker, pieces, shift(attack_dir, color_pawns) & pawn_targets, attack_dir);
 }
 
 fn processPawnAttacks(
     result: *FullAppendResult,
-    perspective: u8,
+    mask: u32,
     attacker: u8,
-    king_square: u8,
     pieces: []const u8,
     attacks: u64,
     attack_dir: i8,
@@ -295,27 +270,21 @@ fn processPawnAttacks(
     while (pending != 0) {
         const to = popLsb(&pending);
         const from: usize = @intCast(@as(i32, @intCast(to)) - @as(i32, attack_dir));
-        appendFullActiveIndex(result, perspective, attacker, from, to, pieces[to], king_square);
+        appendFullActiveIndex(result, mask, attacker, from, to, pieces[to]);
     }
 }
 
 fn appendFullActiveIndex(
     result: *FullAppendResult,
-    perspective: u8,
+    mask: u32,
     attacker: u8,
     from_sq: usize,
     to_sq: usize,
     attacked: u8,
-    king_square: u8,
 ) void {
-    const index = fullMakeIndex(.{
-        .perspective = perspective,
-        .attacker = attacker,
-        .from_sq = @intCast(from_sq),
-        .to_sq = @intCast(to_sq),
-        .attacked = attacked,
-        .king_square = king_square,
-    });
+    const record = (@as(u32, attacked) << 16) | (@as(u32, attacker) << 12) |
+        (@as(u32, @intCast(from_sq)) << 6) | @as(u32, @intCast(to_sq));
+    const index = threatIndex(record ^ mask);
 
     if (index < full_dimensions) {
         std.debug.assert(result.len < result.indices.len);
@@ -349,8 +318,10 @@ const piece_square_index = luts.piece_square_index;
 const king_buckets = luts.king_buckets;
 const orient_tbl = luts.orient_tbl;
 const half_offsets = luts.half_offsets;
-const threat_lut1 = luts.threat_lut1;
-const threat_lut2 = luts.threat_lut2;
+const threat_pair = luts.threat_pair;
+const threat_attack = luts.threat_attack;
+const threat_less_shift = luts.threat_less_shift;
+const threat_attack_mask = luts.threat_attack_mask;
 const full_dimensions = luts.full_dimensions;
 pub const FullAppendResult = luts.FullAppendResult;
 pub const FullAppendChangedLens = luts.FullAppendChangedLens;

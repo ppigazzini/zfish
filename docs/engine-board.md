@@ -189,9 +189,10 @@ callers that thread no accumulator delta.
 `move_do_threats.updatePieceThreats` records the (attacker, attacked) pairs a
 piece landing on or leaving a square changes, as packed `u32` `DirtyThreat` words
 (`DirtyThreats.list_values`) the NNUE threat features later consume: bit 31 is
-the add/remove flag, bits 20-23 the attacker's piece, bits 16-19 the attacked
-piece, bits 8-15 the attacked square, bits 0-7 the attacker's square. Two calls
-per update — outgoing (PC on S threatens each square in `threatened`) and
+the add/remove flag, bits 16-19 the attacked piece, bits 12-15 the attacker's piece,
+bits 6-11 the attacker's square, bits 0-5 the attacked square. The fields lie where the
+threat tables want them, so the oriented word is the table index
+([engine-eval.md](engine-eval.md)). Two calls per update — outgoing (PC on S threatens each square in `threatened`) and
 incoming (each square in `sliders`/`incoming` threatens PC on S) — plus
 `processSliders` for the discovered-threat half when `compute_ray` is set.
 

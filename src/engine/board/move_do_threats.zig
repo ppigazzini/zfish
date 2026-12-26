@@ -38,8 +38,8 @@ pub const use_rayspace = threats_rayspace_avx512.available and !build_options.no
 
 fn addDirtyThreat(dts: *DirtyThreats, comptime put_piece: bool, pc: u8, threatened: u8, s: u8, threatened_sq: u8) void {
     const data: u32 = (@as(u32, @intFromBool(put_piece)) << 31) |
-        (@as(u32, pc) << 20) | (@as(u32, threatened) << 16) |
-        (@as(u32, threatened_sq) << 8) | @as(u32, s);
+        (@as(u32, threatened) << 16) | (@as(u32, pc) << 12) |
+        (@as(u32, s) << 6) | @as(u32, threatened_sq);
     dts.list_values[dts.list_size] = data;
     dts.list_size += 1;
 }
@@ -77,7 +77,7 @@ fn processSliders(
 /// Count a threatened queen as a threat-feature only when the slider is itself a queen; every other
 /// threatened type always counts. Mirrors upstream `can_slider_threat`. Rejecting here is what
 /// keeps the dirty-threat list to the set the feature indexer accepts -- the combinations filtered
-/// out are exactly those fullMakeIndex maps out of range and the accumulator then discards, so
+/// out are exactly those threatIndex maps out of range and the accumulator then discards, so
 /// recording them was pure work.
 fn canSliderThreat(pc: u8, slider: u8) bool {
     return (pc & 7) != queen_pt or (slider & 7) == queen_pt;
