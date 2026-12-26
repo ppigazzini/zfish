@@ -82,6 +82,9 @@ pub fn valueToTt(v: i32, ply: i32) i32 {
 /// table back to plies-from-root, downgrading potentially false mate/TB scores
 /// related to the 50-move rule and graph-history interaction.
 pub fn valueFromTt(v: i32, ply: i32, r50c: i32) i32 {
+    // Test the common case first: value_none is outside this range too.
+    if (v > value_tb_loss_in_max_ply and v < value_tb_win_in_max_ply) return v;
+
     if (!isValid(v)) return value_none;
 
     // handle TB win or better
