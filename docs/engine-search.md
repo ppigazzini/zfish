@@ -40,6 +40,7 @@ function-pointer seams. For the zones and the module graph, see
 | `movepick.zig` | The staged generator: `initMainStage`/`initProbcutStage`, `nextMove`, the stage selectors, `partialInsertionSort` |
 | `movepick_score.zig` | `MovePickerState`/`MovePickerContext`/`SortEntry`, `scoreList`, `scoreValue` |
 | `movepick_sort_avx512.zig` | `MoveSorter` — the AVX512F+AVX512DQ vector fast path for `partialInsertionSort`'s leading run — and `routeQuiets`, the one-pass quiet sort at avx512icl |
+| `movepick_sort_avx2.zig` | the ranked sort `partialInsertionSort` takes for its leading run at the AVX2 tiers |
 | `movepick_history.zig` | The typed row/page views over the history tables and their read helpers |
 | **Tables** | |
 | `history.zig` | The history *writers*: `updateAllStats`, `updateQuietHistories*`, `updateContinuationHistories`, `updateCorrectionHistory`, `setContHist`, and the per-iteration decay/clear |
@@ -344,6 +345,12 @@ lane at offset 0, `value` as the lane at offset 4 — a plain struct sorts by
 descending alignment and puts `value` first) and why the module carries its own
 cross-check test against an independent scalar reference, not just against
 `partialInsertionSort` itself. A list of two skips the registers: compare and swap.
+
+At `use_avx2_sort` (AVX2 without that pair — `movepick_sort_avx2.zig`) the leading run is up
+to 32 qualifying moves. The limit test takes four moves a vector, and the walk visits only the
+moves whose bit is set. Each move is then written to the slot its rank names: the count of keys
+above its own, where the key is `32 * score - index`, so no two are equal and one compare a lane
+settles ties. The scalar loop finishes a longer run.
 
 At `use_route` (VBMI + VBMI2 as well, so avx512icl) a quiet list of 3 to 64 moves skips
 both and goes through `routeQuiets`, upstream's `route_quiets`. It works out where every

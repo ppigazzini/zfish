@@ -73,6 +73,7 @@ const piece_values = [_]i32{
 
 const movepick_score = @import("movepick_score.zig");
 const movepick_sort_avx512 = @import("movepick_sort_avx512.zig");
+const movepick_sort_avx2 = @import("movepick_sort_avx2.zig");
 pub const SortEntry = movepick_score.SortEntry;
 pub const MovePickerState = movepick_score.MovePickerState;
 pub const MovePickerContext = movepick_score.MovePickerContext;
@@ -177,6 +178,10 @@ pub fn partialInsertionSort(entries: [*]SortEntry, count: usize, limit: i32) voi
             }
         }
         sorter.write(entries, sorted_end);
+    } else if (comptime movepick_sort_avx2.use_avx2_sort) {
+        const run = movepick_sort_avx2.sortRun(entries, count, limit);
+        scan = run.scan;
+        sorted_end = run.sorted;
     }
 
     while (scan < count) : (scan += 1) {
