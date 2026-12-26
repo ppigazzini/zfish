@@ -1,5 +1,4 @@
-//! Assert that a KNOWN-BAD tablebase file is still refused, and that refusing it costs the
-//! engine nothing.
+//! Assert that a KNOWN-BAD tablebase file still stops the engine, with the file's name.
 //!
 //! EVERY OTHER GATE IN THIS TREE MEASURES THE ENGINE COMPUTING THE RIGHT ANSWER FROM
 //! WELL-FORMED INPUT. `signature` is the anchor and it stays green with every parser bound in
@@ -14,13 +13,15 @@
 //!
 //! WHAT A REFUSAL MEANS HERE, and all three parts are checked on every fixture:
 //!
-//!   * the process exits 0 -- not a signal, not an abort, not a Zig panic;
-//!   * it still ANSWERS. A parser that takes the engine down with it has not refused the file,
-//!     it has been defeated by it. So every fixture ends in a real search and requires a
-//!     well-formed bestmove;
+//!   * stderr names the file. The user put it in SyzygyPath, so the engine says which one it is;
+//!   * the process exits 1 -- not 0, not a signal, not a Zig panic -- and sends no bestmove. It is
+//!     awaited with stdin still open, so an exit on end-of-input cannot pass for a refusal;
 //!   * it does not hang. A cyclic btree is a HANG rather than a crash, which is the one failure
 //!     class a crash-oriented fuzzer reports as a timeout instead of a bug -- so the search is
 //!     depth-limited and a wedge fails the run through the aggregate's own timeout.
+//!
+//! THE CONTROL IS THE SAME TABLE UNTOUCHED, and it has to answer: an engine that refused every
+//! table, or died at `go`, would otherwise pass the whole battery.
 //!
 //! THE BATTERY IS A MUTATION OF A REAL TABLE, NOT A CRAFTED BLOB, and that is what keeps it
 //! from rotting. An 80-byte hand-built file reaches the header parse and stops; a real table
@@ -28,16 +29,16 @@
 //! is where the bounds that matter live. The edits are a committed LIST rather than a seed,
 //! because a seed reproduces the harness and a byte list reproduces the defect.
 //!
-//! MOST OF THESE ARE NOT DETECTABLE AS CORRUPTION, and the bar is survival rather than a
-//! diagnostic for exactly that reason. The Syzygy format records nothing that says which value
-//! was meant, so a reader cannot tell a mutated `lowestSym` from an intended one and must not
-//! pretend to. What it must do is stay inside its arrays and keep answering.
+//! A VALUE THE FORMAT CANNOT CONTRADICT IS OUT OF SCOPE. The Syzygy format records nothing that
+//! says which value was meant, so a mutated `lowestSym` that still describes a table is not
+//! refused. The fuzz targets hold that such a file stays inside the arrays.
 
 const std = @import("std");
 const Io = std.Io;
 const run = @import("run.zig");
 const session = @import("session.zig");
 
+const Interactive = session.Interactive;
 const runSearch = session.runSearch;
 const wellFormedMove = session.wellFormedMove;
 const fail = run.fail;
@@ -45,6 +46,7 @@ const fail = run.fail;
 /// Name the working directory the fixtures are written into, relative to the harness cwd
 /// (resources/). Kept out of syzygy/ so a mutated table can never be mistaken for a fetched one.
 const fixture_dir = "malformed-fixtures";
+const stderr_file = "stderr.txt";
 
 /// Probe one 3-man position per stem, so the mutated table is the one the search actually reads.
 const Stem = struct {
@@ -57,6 +59,10 @@ const stems = [_]Stem{
     .{ .name = "KRvK", .fen = "4k3/8/8/8/8/8/8/3RK3 w - - 0 1" },
 };
 
+/// Meet the table in the search instead of at the root: no table holds these four men, so a
+/// search thread opens KQvK's when the queen takes the rook.
+const worker_fen = "4k2r/8/8/8/8/8/8/3QK3 w - - 0 1";
+
 /// One fixture: a stem, a name, and the byte edits to apply to a copy of its .rtbw.
 ///
 /// Offsets are into the REAL table, so they land on whatever field lives there -- which is the
@@ -66,7 +72,11 @@ const stems = [_]Stem{
 const Fixture = struct {
     name: []const u8,
     stem: []const u8,
-    edits: []const [2]u32, // {offset, value}
+    edits: []const [2]u32 = &.{}, // {offset, value}
+    /// Drop this many bytes from the end, or null to leave nothing.
+    cut: ?usize = 0,
+    /// Probe `worker_fen` on four threads instead of the stem's own position on one.
+    worker: bool = false,
     why: []const u8,
 };
 
@@ -147,8 +157,17 @@ const fixtures = [_]Fixture{
         .name = "bad-magic",
         .stem = "KQvK",
         .edits = &.{ .{ 0, 0 }, .{ 1, 0 }, .{ 2, 0 }, .{ 3, 0 } },
-        .why = "the one field the format DOES let a reader check; a control on the harness",
+        .why = "the one field the format DOES let a reader check",
     },
+    .{
+        .name = "worker-refusal",
+        .stem = "KQvK",
+        .edits = &.{ .{ 0, 0 }, .{ 1, 0 }, .{ 2, 0 }, .{ 3, 0 } },
+        .worker = true,
+        .why = "the same file, opened by a search thread while the others run",
+    },
+    .{ .name = "cut-by-one", .stem = "KQvK", .cut = 1, .why = "an interrupted download" },
+    .{ .name = "empty", .stem = "KQvK", .cut = null, .why = "a file with nothing in it is there, not missing" },
 };
 
 /// One crafted pair: a whole `.rtbw` and `.rtbz`, written verbatim.
@@ -233,38 +252,56 @@ fn writeFixture(gpa: std.mem.Allocator, io: Io, dir: Io.Dir, f: Fixture) !bool {
 
     var dst_buf: [64]u8 = undefined;
     const dst = try std.mem.print(&dst_buf, "{s}.rtbw", .{f.stem});
-    try dir.writeFile(io, .{ .sub_path = dst, .data = bytes });
+    const kept = if (f.cut) |n| bytes.len - n else 0;
+    try dir.writeFile(io, .{ .sub_path = dst, .data = bytes[0..kept] });
     return true;
 }
 
-/// Drive one fixture: point SyzygyPath at the fixture directory, probe the matching position at a
-/// shallow depth, and require a well-formed bestmove and a clean exit.
+/// Point SyzygyPath at the fixture directory and search `fen`, in a caller-owned script.
 ///
-/// Single-threaded and depth-limited on purpose. This gate exists to prove a PARSER stays inside
-/// its arrays; giving it threads or a deep search would trade that signal for wall clock and for
-/// memory this box has no reason to spend.
-fn driveFixture(gpa: std.mem.Allocator, io: Io, bin: []const u8, f: struct { name: []const u8, why: []const u8 }, fen: []const u8) !void {
-    const script = try gpa.print(
-        \\setoption name Threads value 1
+/// Depth-limited on purpose. This gate exists to prove a PARSER refuses a file; a deep search
+/// would trade that signal for wall clock.
+fn searchScript(gpa: std.mem.Allocator, fen: []const u8, threads: usize) ![]u8 {
+    return gpa.print(
+        \\setoption name Threads value {d}
         \\setoption name SyzygyPath value {s}
         \\position fen {s}
         \\go depth 6
         \\
-    , .{ fixture_dir, fen });
+    , .{ threads, fixture_dir, fen });
+}
+
+/// Drive one bad table: the engine must name the file on stderr and exit 1, with no bestmove.
+fn driveRefused(gpa: std.mem.Allocator, io: Io, dir: Io.Dir, bin: []const u8, name: []const u8, why: []const u8, fen: []const u8, threads: usize) !void {
+    const script = try searchScript(gpa, fen, threads);
     defer gpa.free(script);
 
-    // runSearch reads to the bestmove BEFORE sending quit, so a search cut short by EOF cannot
-    // be mistaken for one the parser survived, and it reports the exit status the other two
-    // properties are checked alongside.
-    const o = runSearch(io, gpa, bin, script) catch
-        fail("malformed: fixture '{s}' ({s}) -- the engine could not be run", .{ f.name, f.why });
+    const log = try dir.createFile(io, stderr_file, .{});
+    var s: Interactive = undefined;
+    try s.initStderr(io, gpa, bin, .{ .file = log });
+    s.send(script);
+    const answered = s.fillUntil("\nbestmove");
+    const code = s.reap();
+    log.close(io);
 
-    if (!o.got_bestmove)
-        fail("malformed: fixture '{s}' ({s}) produced no bestmove -- the parser took the search with it", .{ f.name, f.why });
-    if (!wellFormedMove(o.bestmove()))
-        fail("malformed: fixture '{s}' ({s}) answered with a malformed move '{s}'", .{ f.name, f.why, o.bestmove() });
-    if (!o.exited_clean)
-        fail("malformed: fixture '{s}' ({s}) did not exit cleanly -- signal, abort or panic", .{ f.name, f.why });
+    if (answered)
+        fail("malformed: fixture '{s}' ({s}) was played on -- the engine answered with a bestmove", .{ name, why });
+    if (code != 1)
+        fail("malformed: fixture '{s}' ({s}) ended with {?d}, expected exit 1 (null is a signal)", .{ name, why, code });
+
+    const said = try dir.readFileAlloc(io, stderr_file, gpa, .unlimited);
+    defer gpa.free(said);
+    if (std.mem.find(u8, said, "Corrupt tablebase file " ++ fixture_dir ++ "/") == null)
+        fail("malformed: fixture '{s}' ({s}) was refused without the file's name", .{ name, why });
+}
+
+/// Drive the control, the untouched table: a well-formed bestmove and a clean exit.
+fn driveControl(gpa: std.mem.Allocator, io: Io, bin: []const u8, fen: []const u8) !void {
+    const script = try searchScript(gpa, fen, 1);
+    defer gpa.free(script);
+    const o = try runSearch(io, gpa, bin, script);
+    if (!o.got_bestmove or !wellFormedMove(o.bestmove()) or !o.exited_clean)
+        fail("malformed: the control, an untouched table, did not play -- the refusals above prove nothing", .{});
 }
 
 pub fn runMalformed(gpa: std.mem.Allocator, io: Io, bin: []const u8) noreturn {
@@ -296,7 +333,7 @@ pub fn runMalformed(gpa: std.mem.Allocator, io: Io, bin: []const u8) noreturn {
     for (fixtures) |f| {
         if (!corpus) break;
         // Start each fixture from an empty directory: a table left behind by the previous one
-        // would let a REFUSED file pass on its neighbour's answer.
+        // would be the one the engine refuses.
         for (stems) |s| {
             var buf: [64]u8 = undefined;
             const p = std.mem.print(&buf, "{s}.rtbw", .{s.name}) catch unreachable;
@@ -310,9 +347,17 @@ pub fn runMalformed(gpa: std.mem.Allocator, io: Io, bin: []const u8) noreturn {
             fen = s.fen;
         };
         if (fen.len == 0) fail("malformed: fixture '{s}' names an unknown stem '{s}'", .{ f.name, f.stem });
-        driveFixture(gpa, io, bin, .{ .name = f.name, .why = f.why }, fen) catch
+        driveRefused(gpa, io, dir, bin, f.name, f.why, if (f.worker) worker_fen else fen, if (f.worker) 4 else 1) catch
             fail("malformed: fixture '{s}' ({s}) -- the harness could not drive it", .{ f.name, f.why });
         done += 1;
+    }
+
+    if (corpus) {
+        const control: Fixture = .{ .name = "control", .stem = stems[0].name, .why = "" };
+        const wrote = writeFixture(gpa, io, dir, control) catch false;
+        if (!wrote) fail("malformed: the control table could not be written", .{});
+        driveControl(gpa, io, bin, stems[0].fen) catch
+            fail("malformed: the harness could not drive the control", .{});
     }
 
     for (crafted) |c| {
@@ -324,15 +369,15 @@ pub fn runMalformed(gpa: std.mem.Allocator, io: Io, bin: []const u8) noreturn {
         }
         writeCrafted(gpa, io, dir, c) catch
             fail("malformed: crafted pair '{s}' could not be written", .{c.name});
-        driveFixture(gpa, io, bin, .{ .name = c.name, .why = c.why }, c.fen) catch
+        driveRefused(gpa, io, dir, bin, c.name, c.why, c.fen, 1) catch
             fail("malformed: crafted pair '{s}' ({s}) -- the harness could not drive it", .{ c.name, c.why });
         done += 1;
     }
 
     if (!corpus) {
-        std.debug.print("malformed: NARROWED ({d} crafted tables survived; the mutated family did not run)\n", .{done});
+        std.debug.print("malformed: NARROWED ({d} crafted tables refused; the mutated family did not run)\n", .{done});
         std.process.exit(0);
     }
-    std.debug.print("malformed: OK ({d} bad tables, every one survived: clean exit + a legal bestmove)\n", .{done});
+    std.debug.print("malformed: OK ({d} bad tables, each one named and exit 1; the untouched table plays)\n", .{done});
     std.process.exit(0);
 }

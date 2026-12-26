@@ -6,7 +6,7 @@
 //! discovery and holding nothing a file said; this half owns everything read out of a `.rtbw` /
 //! `.rtbz`, which is untrusted input from a mirror. That is also the boundary the safety rules
 //! follow -- every function here runs once per table, off the probe path, so it can afford
-//! `@setRuntimeSafety(true)` and refuse a table gracefully, exactly as decode_header.zig does
+//! `@setRuntimeSafety(true)` and refuse a table, exactly as decode_header.zig does
 //! against decode.zig. The dependency runs registry -> table_load; never the reverse.
 
 const std = @import("std");
@@ -29,19 +29,35 @@ const sep_char = registry.sep_char;
 
 const pawn_pt = board_core.pawn_pt;
 
-/// Read <stem><ext> from the first SyzygyPath dir that has it into a 64-byte-aligned buffer,
-/// verifying `magic`. Return the whole file (magic included) or null on any failure. The
+/// Print the file's name and end the process: a table was named in SyzygyPath and cannot be
+/// used. Playing on without it would leave the user believing the engine probes it.
+///
+/// `_exit`, where upstream calls `exit` (tbprobe.cpp:283). The first probe opens the table, so
+/// this may run on a search thread, and `exit` there runs the handlers under the UCI thread and
+/// the other workers.
+fn refuse(what: []const u8, path: []const u8) noreturn {
+    @branchHint(.cold);
+    std.debug.print("info string {s} {s}\n", .{ what, path });
+    std.c._exit(1);
+}
+
+/// Read the table's WDL or DTZ file from the first SyzygyPath dir that has it into a
+/// 64-byte-aligned buffer and parse it into `t`. Return the whole file (magic included), or null
+/// when no dir has it. A file that is there and cannot be used ends the process (`refuse`). The
 /// 64-alignment makes the data-section rounding in `set` match an mmap base. POSIX only (libc
 /// open/read); Windows file mapping (a distinct CreateFileMapping path) is not yet implemented, so on
 /// Windows this yields null and the probe reports "unavailable" -- the graceful missing-file path.
-fn loadFile(t: *TBTable, ext: []const u8, magic: [4]u8) ?[]const u8 {
+fn loadFile(t: *TBTable, comptime dtz: bool) ?[]const u8 {
     if (builtin.target.os.tag == .windows) return null;
 
+    const ext = if (dtz) ".rtbz" else ".rtbw";
+    const magic = if (dtz) &dtz_magic else &wdl_magic;
     var it = std.mem.splitScalar(u8, registry.searchPath(), sep_char);
     while (it.next()) |dir| {
         if (dir.len == 0) continue;
         var zbuf: [4097]u8 = undefined;
         const full = std.mem.print(&zbuf, "{s}/{s}{s}\x00", .{ dir, t.stem[0..t.stem_len], ext }) catch continue;
+        const path = full[0 .. full.len - 1];
         const z: [*:0]const u8 = @ptrCast(full.ptr);
         // Open close-on-exec (upstream 22dfb404), as std.Io.Dir.openFile already does for the
         // net: a table descriptor lives for the whole process, so anything this engine ever
@@ -56,20 +72,20 @@ fn loadFile(t: *TBTable, ext: []const u8, magic: [4]u8) ?[]const u8 {
         var chunk: [1 << 16]u8 = undefined;
         while (true) {
             const r = std.c.read(fd, &chunk, chunk.len);
-            if (r < 0) break;
-            if (r == 0) {
-                const size = acc.items.len;
-                if (size < 4 or size % 64 != 16) break; // SF corruption check
-                // Over-allocate + hand-align to 64 so base % 64 == 0 (mmap-equivalent).
-                const raw = arena().alloc(u8, size + 63) catch return null;
-                const off = (64 - (@intFromPtr(raw.ptr) & 63)) & 63;
-                const buf = raw[off .. off + size];
-                @memcpy(buf, acc.items);
-                if (!std.mem.eql(u8, buf[0..4], &magic)) break;
-                return buf;
-            }
-            acc.appendSlice(arena(), chunk[0..@intCast(r)]) catch return null;
+            if (r < 0) refuse("Could not read tablebase file", path);
+            if (r == 0) break;
+            acc.appendSlice(arena(), chunk[0..@intCast(r)]) catch refuse("Could not read tablebase file", path);
         }
+
+        const size = acc.items.len;
+        if (size % 64 != 16) refuse("Corrupt tablebase file", path);
+        // Over-allocate + hand-align to 64 so base % 64 == 0 (mmap-equivalent).
+        const raw = arena().alloc(u8, size + 63) catch refuse("Could not read tablebase file", path);
+        const off = (64 - (@intFromPtr(raw.ptr) & 63)) & 63;
+        const buf = raw[off .. off + size];
+        @memcpy(buf, acc.items);
+        if (!std.mem.eql(u8, buf[0..4], magic) or !set(t, dtz, buf)) refuse("Corrupt tablebase file", path);
+        return buf;
     }
     return null;
 }
@@ -83,11 +99,11 @@ fn loadFile(t: *TBTable, ext: []const u8, magic: [4]u8) ?[]const u8 {
 /// Return false when the file cannot be parsed within its own length. A `.rtbw`/`.rtbz` is an
 /// untrusted external file and `pos` is advanced entirely by values read out of it, so a truncated
 /// or hostile table can drive every offset past the end -- which ReleaseFast does not check. The
-/// caller must then treat the table exactly as a missing one; a half-parsed table left reachable
-/// hands the probe empty regions and, before this bound existed, a null `[*]` deref.
+/// caller must then never publish the table: a half-parsed one left reachable hands the probe
+/// empty regions.
 /// `pub` for the fuzz target (fuzz_probe.zig), which parses an image into a registered TBTable and
-/// publishes it by hand -- reaching the probe without a filesystem. `mapped`/`mappedDtz` below are
-/// the only other callers, and the only ones the shipped binary has.
+/// publishes it by hand -- reaching the probe without a filesystem. `loadFile` above is the only
+/// other caller, and the only one the shipped binary has.
 pub fn set(t: *TBTable, comptime dtz: bool, buf: []const u8) bool {
     // Untrusted input, once per table, never on the probe path -- see decode.setSizes.
     @setRuntimeSafety(true);
@@ -270,6 +286,22 @@ fn setDtzMap(t: *TBTable, buf: []const u8, pos: *usize, files: []const encode.Tb
 /// `static std::mutex` shared by both probes (tbprobe.cpp:1271).
 var table_load_mutex: thread_runtime.Mutex = .{};
 
+/// Load and publish the WDL or DTZ file of `t`, once. Kept out of line: inlined, it takes
+/// registers from the probe.
+noinline fn load(t: *TBTable, comptime dtz: bool) bool {
+    @branchHint(.cold);
+    const ready = if (dtz) &t.dtz_ready else &t.ready;
+    table_load_mutex.lock();
+    defer table_load_mutex.unlock();
+    // Re-check under the lock: another thread may have loaded it while this one waited.
+    const base = if (dtz) &t.dtz_base else &t.base;
+    if (!@atomicLoad(bool, ready, .monotonic)) {
+        base.* = loadFile(t, dtz);
+        @atomicStore(bool, ready, true, .release);
+    }
+    return base.* != null;
+}
+
 /// Load + parse lazily on first probe. Return true if the WDL table is usable.
 ///
 /// Publish `ready` with a RELEASE store only after `set()` has filled the PairsData, and read it
@@ -278,51 +310,13 @@ var table_load_mutex: thread_runtime.Mutex = .{};
 /// or walk half-written PairsData. Upstream's mutex plus release-after-set forbids both.
 pub fn mapped(t: *TBTable) bool {
     if (@atomicLoad(bool, &t.ready, .acquire)) return t.base != null;
-
-    table_load_mutex.lock();
-    defer table_load_mutex.unlock();
-    // Re-check under the lock: another thread may have loaded it while this one waited.
-    if (@atomicLoad(bool, &t.ready, .monotonic)) return t.base != null;
-
-    const buf = loadFile(t, ".rtbw", wdl_magic) orelse {
-        t.base = null;
-        @atomicStore(bool, &t.ready, true, .release);
-        return false;
-    };
-    // Publish the table only if it parsed within its own length. A file that does not is
-    // reported exactly as a missing one -- `base = null`, probe says "unavailable" -- rather
-    // than left half-parsed and reachable.
-    if (!set(t, false, buf)) {
-        t.base = null;
-        @atomicStore(bool, &t.ready, true, .release);
-        return false;
-    }
-    t.base = buf;
-    @atomicStore(bool, &t.ready, true, .release);
-    return true;
+    return load(t, false);
 }
 
 /// Load + parse the DTZ (.rtbz) file lazily on first DTZ probe. Same publication order as mapped().
 pub fn mappedDtz(t: *TBTable) bool {
     if (@atomicLoad(bool, &t.dtz_ready, .acquire)) return t.dtz_base != null;
-
-    table_load_mutex.lock();
-    defer table_load_mutex.unlock();
-    if (@atomicLoad(bool, &t.dtz_ready, .monotonic)) return t.dtz_base != null;
-
-    const buf = loadFile(t, ".rtbz", dtz_magic) orelse {
-        t.dtz_base = null;
-        @atomicStore(bool, &t.dtz_ready, true, .release);
-        return false;
-    };
-    if (!set(t, true, buf)) {
-        t.dtz_base = null;
-        @atomicStore(bool, &t.dtz_ready, true, .release);
-        return false;
-    }
-    t.dtz_base = buf;
-    @atomicStore(bool, &t.dtz_ready, true, .release);
-    return true;
+    return load(t, true);
 }
 
 test {

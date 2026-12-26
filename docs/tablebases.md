@@ -141,13 +141,22 @@ a default build — and `bench`, which never sets a path — takes no tablebase 
 
 `table_load.mapped` / `mappedDtz` load lazily on first probe. `loadFile` reads
 `<stem><ext>` from the first path directory that has it into a **64-byte-aligned** buffer
-(the alignment makes `set`'s data-section rounding match an mmap base), rejects a file
-whose size fails the `size % 64 == 16` corruption check, and verifies the magic header:
+(the alignment makes `set`'s data-section rounding match an mmap base), checks that its size
+passes `size % 64 == 16`, and verifies the magic header:
 
 | File | Magic |
 | --- | --- |
 | `.rtbw` | `71 E8 23 5D` |
 | `.rtbz` | `D7 66 0C A5` |
+
+**A file that is there and cannot be used stops the engine.** `refuse` prints
+`info string Corrupt tablebase file <path>` on stderr — `Could not read tablebase file` when
+the system will not deliver it — and ends the process with exit 1. The user named the
+directory, so playing on without the file would hide that the engine does not probe it. A
+table no directory has is a different case, and stays silent. The exit is `_exit`, not
+upstream's `exit`: the first probe opens the table, so the refusal may come from a search
+thread, and `exit` there runs the handlers while the other threads still use what they tear
+down.
 
 The load is **POSIX-only** (libc `open`/`read`); on Windows it yields null and the probe
 reports unavailable.
@@ -166,7 +175,7 @@ things hold the line, and the table below is the owner of the list:
 
 | Where | What it guarantees |
 | --- | --- |
-| `table_load.set` / `setDtzMap` / `decode_header.setSizes` return failure | Every region is carved with a `take` bound, so a file that cannot keep its own size promises is refused. `mapped`/`mappedDtz` then null the base and the probe reports the table **exactly as missing** — never half-parsed and reachable. |
+| `table_load.set` / `setDtzMap` / `decode_header.setSizes` return failure | Every region is carved with a `take` bound, so a file that cannot keep its own size promises is refused. `loadFile` stops the engine on it, so no table is ever half-parsed and reachable. |
 | `PairsData`'s file-backed fields are **slices, not `[*]`** | A many-item pointer carries no length for anyone to check against; the slice records what the file actually provided, which is what makes the bound above expressible at all. |
 | `decode_header.setSizes` validates the btree **before** `probe.setSymLen` walks it | Both child fields are 12 bits of the file, so a corrupt entry can name a symbol past the tree, and `setSymLen` writes `d.symlen[child]` — an out-of-bounds *write*. One O(n) pass at load makes the walk in-bounds by construction and leaves the probe path free of the check. |
 | `decode_header.setSizes` refuses a symbol count **past 4096** | The count is a file-stated u16, but a btree field is 12 bits, so no tree can name a symbol beyond 4095. `symlen[]` here is sized from the count, so a larger one overruns nothing; upstream's tables are fixed at 4096 entries and did overrun, and since `7316ef4e8` upstream refuses the count. Refusing it here keeps the two engines agreeing on which tables are corrupt. |
@@ -178,11 +187,8 @@ things hold the line, and the table below is the owner of the list:
 | `probe.setGroups` returns false on a **group longer than any geometry row** | The group lengths index `lead_pawns_size` and `binomial`, both sized for the longest group a legal material configuration makes. The lengths are runs over the same file nibbles, so a corrupt sequence makes a longer one and reads off the end of the array. |
 
 Upstream asserts the last three of these — the cyclic btree, the non-canonical code, and
-the Split/HasPawns disagreement — and then **exits**: it prints `Corrupted table in file X`
-and returns `EXIT_FAILURE`. zfish refuses the table and keeps playing without it, which is
-the property `parity-malformed` gates — every mutated table answered with a clean exit and
-a legal bestmove. That divergence is deliberate, and `tools/upstream/README.md` records it
-so a later sync does not read it as drift.
+the Split/HasPawns disagreement — and exits on them too: it prints `Corrupted table in file X`
+and returns `EXIT_FAILURE`.
 
 **And `parity-malformed` is what keeps them.** Every row above was pinned by unit tests on
 the *decoder* and by nothing at all on the shipped loader — and a unit test that calls
@@ -191,13 +197,12 @@ with the whole refusal set reverted, because the bench reads no file the engine 
 ship with, and the fuzz targets above hunt input that is bad in a way nobody has described
 yet, on a nightly budget rather than as a merge gate. So nothing asked whether yesterday's
 refusal still holds today. The gate copies a real 3-man table, applies a committed
-byte-edit list, and requires all three parts of a refusal on each fixture: exit 0, a legal
-bestmove — a parser that takes the search down with it has not refused the file, it has
-been defeated by it — and no hang, which is the class a crash-oriented fuzzer reports as a
-timeout instead of a bug. The bar is **survival rather than a diagnostic**, and that is a
-different bar rather than a weaker one: the format records nothing that says which value
-was meant, so a reader cannot tell a mutated `lowestSym` from an intended one and must not
-pretend to. See [tooling-ci.md](tooling-ci.md) for the gate and its negative control.
+byte-edit list, and requires all three parts of a refusal on each fixture: the file's name on
+stderr, exit 1 with no bestmove while stdin is still open, and no hang, which is the class a
+crash-oriented fuzzer reports as a timeout instead of a bug. One fixture is opened by a search
+thread while three others run. The untouched table is the control: it has to load and play. A
+value the format cannot contradict is out of scope: nothing in the file says which
+`lowestSym` was meant, so a reader cannot tell a mutated one from an intended one. See [tooling-ci.md](tooling-ci.md) for the gate and its negative control.
 
 **Which sub-table a position uses is a type, not an integer.** A pawnful table folds
 the mirrored file pairs — a/h, b/g, c/f, d/e — onto four per-file sub-tables, so

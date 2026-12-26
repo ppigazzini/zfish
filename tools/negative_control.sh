@@ -94,6 +94,9 @@ ROWS=(
     # identically, because the bench and every golden read only files the engine shipped with
     # -- which is precisely why this class of bound had nothing gating it before.
     "parity-malformed|src/platform/syzygy/decode_header.zig|    if (buf[p] >= 64 or buf[p + 1] >= 64) return error.CorruptTable;\n|:DELETE:|the tablebase shift-width refusal is removed"
+    # The other half of a refusal: a table the parser refuses is reported as a missing one, so
+    # the engine plays on without the file it was given.
+    "parity-malformed|src/platform/syzygy/table_load.zig|or !set(t, dtz, buf)) refuse(\"Corrupt tablebase file\", path);|or !set(t, dtz, buf)) return null;|a refused tablebase is played without"
     # The hang gate. Put the lower bound on `movetime` back to zero, which is what the UCI
     # parser did before bd141a4e: `checkTime` reads `lim_movetime != 0`, so zero stops meaning
     # "stop at once" and starts meaning "there is no limit". Every value gate reads identically

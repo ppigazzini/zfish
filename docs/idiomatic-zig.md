@@ -446,8 +446,8 @@ read out of the files themselves. Everything below follows from that.
 The order matters. Bounds that are checkable from a header belong at load, where they cost
 nothing and can *reject*; only what the payload decides belongs at the point of use, where
 the best available answer is to refuse. A trap is the floor, not the goal — panicking on a
-malformed tablebase is better than reading past it, and worse than reporting the table as
-missing, which is what `mapped`/`mappedDtz` now do.
+malformed tablebase is better than reading past it, and worse than naming the file and ending
+the process, which is what `table_load.loadFile` does.
 
 **What is deliberately not done.** `std.valgrind` client requests are absent: everything
 memcheck can see it already tracks, so annotating the headless `page_alloc` fallback would

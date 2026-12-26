@@ -98,10 +98,16 @@ pub const Interactive = struct {
     scanned: usize,
 
     pub fn init(self: *Interactive, io: Io, gpa: std.mem.Allocator, bin: []const u8) !void {
+        return self.initStderr(io, gpa, bin, .ignore);
+    }
+
+    /// `init` with the child's stderr sent somewhere, for a gate that reads the diagnostic of an
+    /// engine that ends by itself. A file, never `.pipe`: nothing here drains a second stream.
+    pub fn initStderr(self: *Interactive, io: Io, gpa: std.mem.Allocator, bin: []const u8, stderr: std.process.SpawnOptions.StdIo) !void {
         self.io = io;
         self.gpa = gpa;
         self.scanned = 0;
-        self.child = try std.process.spawn(io, .{ .argv = &.{bin}, .stdin = .pipe, .stdout = .pipe, .stderr = .ignore });
+        self.child = try std.process.spawn(io, .{ .argv = &.{bin}, .stdin = .pipe, .stdout = .pipe, .stderr = stderr });
         self.fw = self.child.stdin.?.writer(io, &self.wbuf);
         self.mr.init(gpa, io, self.mrbuf.toStreams(), &.{self.child.stdout.?});
     }
@@ -137,6 +143,11 @@ pub const Interactive = struct {
     /// Send quit, drain to EOF, reap. Return whether the process exited with code 0.
     pub fn finish(self: *Interactive) bool {
         self.send("quit\n");
+        return self.reap() == 0;
+    }
+
+    /// Close stdin, drain to EOF and reap. Return the exit code, or null when a signal ended it.
+    pub fn reap(self: *Interactive) ?u8 {
         self.child.stdin.?.close(self.io);
         self.child.stdin = null;
         while (self.mr.fill(4096, .none)) |_| {} else |_| {}
@@ -144,8 +155,8 @@ pub const Interactive = struct {
         self.mr.deinit();
         self.child.kill(self.io);
         return switch (term) {
-            .exited => |c| c == 0,
-            else => false,
+            .exited => |c| c,
+            else => null,
         };
     }
 };

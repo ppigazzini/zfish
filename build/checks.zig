@@ -85,7 +85,7 @@ pub const checks = [_]Check{
     // with -- and the fuzz targets hunt UNDESCRIBED input on a nightly budget, so neither
     // asks whether yesterday's refusal still holds. Needs the 3-man corpus, because the
     // fixtures are mutations of real tables rather than crafted blobs; SKIPs loudly without it.
-    .{ .check = "malformed", .step = "parity-malformed", .desc = "Mutated Syzygy tables are survived: clean exit + a legal bestmove, never a crash or a hang", .in_portable = false, .needs_tb = true },
+    .{ .check = "malformed", .step = "parity-malformed", .desc = "Mutated Syzygy tables stop the engine: the name of the file and exit 1, never a crash or a hang", .in_portable = false, .needs_tb = true },
     // Assert the interrupted-search invariants no golden can cover (async; a command landing
     // inside a running search ends it wherever the clock got to, so there is no node count to
     // pin). A `stop` with nothing running must answer nothing and leave the engine up, and a
