@@ -79,7 +79,7 @@ close is precisely the auto-vectorization Zig withholds.
 | [idiomatic-zig.md](idiomatic-zig.md) | Hot-path and build contributors | Portable `@Vector` SIMD and the C++-intrinsic-to-Zig translation, comptime ISA dispatch, register-resident unrolled accumulators, vector-width choice, static allocation, dependency injection, cross-version shims, the measurement discipline |
 | [type-design.md](type-design.md) | Anyone adding a type or an index space | What each quantity denotes, the six maps of the value domain, why there is no `Depth`, the cost rule, and — stated as plainly — what a compile error here does NOT stop |
 | [tooling-ci.md](tooling-ci.md) | All developers | The build targets, the gate battery, the structural linters, upstream tracking, the CI lanes — and the gates on the gates: what runs each check, and whether each check can fail |
-| [references.md](references.md) | All developers | Stockfish, Zig, chess-domain, and design references |
+| [references.md](references.md) | All developers | Stockfish, Zig, chess-domain, measurement, CI and design references |
 | [writing.md](writing.md) | Anyone editing these docs | How the set is organised, the writing rules, what `docs-lint` does and does not check |
 | [glossary.md](glossary.md) | All developers | The words this set uses without defining them, in four tiers: upstream's vocabulary and the symbol carrying it, this repository's, the ones that mean two things here, and the testing field's |
 

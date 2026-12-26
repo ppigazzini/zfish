@@ -9,6 +9,7 @@ its structure.
 |---|---|
 | [Stockfish](https://github.com/official-stockfish/Stockfish) | The engine zfish ports. The source of all chess strength, the search and evaluation behaviour zfish reproduces bit-exactly, and the NNUE networks. No Stockfish C++ is vendored here; the differential check builds pristine upstream from a `git archive` of the pinned commit — see [tooling-ci.md](tooling-ci.md). |
 | [Stockfish docs](https://official-stockfish.github.io/docs/stockfish-wiki/Home.html) | Engine behaviour, UCI options, and terminology. |
+| [Stockfish 19](https://stockfishchess.org/blog/2026/stockfish-19/) | The release where the pawn-pair features arrived and the secondary net went. [engine-eval.md](engine-eval.md) describes the network ported here. |
 | [Stockfish commit history](https://github.com/official-stockfish/Stockfish/commits/master) | The authority for a bench-moving change. A sync ports a real upstream commit and lands bit-exact at that commit's `Bench:`. |
 
 ## The sibling ports
@@ -68,7 +69,10 @@ first had reported clean.
 |---|---|
 | [Zig language reference](https://ziglang.org/documentation/0.17.1/) | `comptime`, `@Vector`, `@splat`, builtins, and the semantics the hot path relies on. |
 | [Zig build system](https://ziglang.org/learn/build-system/) | Modules, `addImport`, per-module tests — the artefact `build.zig` is. See [architecture.md](architecture.md). |
-| [Zig standard library source](https://github.com/ziglang/zig/tree/master/lib/std) | The authority when an API differs across supported versions. Read the std source, not a changelog. |
+| [Zig standard library source](https://codeberg.org/ziglang/zig/src/branch/master/lib/std) | The authority when an API differs across supported versions. Read the std source, not a changelog, and read it at the version in use: the GitHub mirror can lag this repository. |
+| [Zig 0.17.0 release notes](https://ziglang.org/download/0.17.0/release-notes.html) | What the 0.17 series changed. 0.17.1 has no notes of its own; the download index points here. |
+| [Zig devlog](https://ziglang.org/devlog/) | Where a change on the road to the next release is explained, before the Zig-master lane meets it. |
+| [Zig issue 20702 — integrated fuzz testing](https://github.com/ziglang/zig/issues/20702) | The design of the coverage-guided fuzzer the `fuzz-*` steps run. |
 | [Ghostty — useful Zig patterns](https://mitchellh.com/writing/ghostty-and-useful-zig-patterns) | Comptime interfaces for platform/arch dispatch, and the caveat that CI must build every option or a configuration rots. |
 | [TigerBeetle `TIGER_STYLE.md`](https://github.com/tigerbeetle/tigerbeetle/blob/main/docs/TIGER_STYLE.md) | Static allocation and near-zero dependencies — the hot-path discipline in [idiomatic-zig.md](idiomatic-zig.md). |
 | [matklad — Newtype Index Pattern in Zig](https://matklad.github.io/2025/12/23/zig-newtype-index-pattern.html) | The sized-enum newtype (`enum(u32) { _ }`, `@intFromEnum`/`@enumFromInt` in the article, `@backingInt`/`@fromBackingInt` in Zig 0.17) that `encode.TbFile` is an instance of, and its stated limit: the conversion is open, so the pattern stops a confusion rather than an intent. |
@@ -91,12 +95,31 @@ Zen 4 tables were measured on a Ryzen 9 7900X, the same core.
 | [Agner Fog — Instruction tables](https://www.agner.org/optimize/instruction_tables.pdf) (manual 4; also as `.ods`) | Per microarchitecture: µops, latency, reciprocal throughput and execution pipes of every instruction. Read the row before arguing a latency case, and read it for the core that runs the code — Zen 4 puts `vpermq ymm` at 4 cycles against `vextracti128`'s 3, so the latency argument upstream made for `205f0052` does not hold here ([tools/upstream/README.md](../tools/upstream/README.md)). |
 | [Agner Fog — The microarchitecture of Intel, AMD and VIA CPUs](https://www.agner.org/optimize/microarchitecture.pdf) (manual 3) | The pipeline behind those numbers: decoders, µop cache, branch prediction, execution pipes, per core. Chapter 24 is Zen 4: a 512-bit vector instruction is ONE µop that occupies two 256-bit pipes, so it issues at half the rate of a 256-bit one and moves the same bytes per clock; a 512-bit store issues one per two clocks; and an AVX-512 compare into a mask register takes 5 cycles at 512 bits against 1 for an AVX2 integer compare. That is why halving the instruction count by going to 512 bits does not halve the cycles on this box. |
 | [Agner Fog — Software optimization resources](https://www.agner.org/optimize/) | The index: the manuals above, the C++ and assembly optimization guides, and his own counter-based test programs. The PMC harness here is `tools/perf_counters.zig`, which already does what `testp` does for a whole engine run. |
+| [uops.info](https://uops.info/) | Measured latency, throughput and port use, searched by instruction: the second source to read before arguing from one of Agner's rows. |
+| [llvm-mca](https://llvm.org/docs/CommandGuide/llvm-mca.html) | Port pressure and throughput of one block, computed. It models no cache hierarchy, no front end and no branch prediction, so it cannot price a table or a branch. |
+| [Bakhvalov — Performance Analysis and Tuning on Modern CPUs](https://github.com/dendibakh/perf-book) | The top-down method, for turning PMU counters into a named bottleneck. |
+| [Mytkowicz et al. — Producing Wrong Data Without Doing Anything Obviously Wrong! (ASPLOS 2009)](https://doi.org/10.1145/1508244.1508275) | Link order and the size of the environment can each move a timing by more than the change under test. |
+| [Lemire — Same instructions, different speed: code placement](https://lemire.me/blog/2026/12/08/same-instructions-different-speed-code-placement/) | That effect isolated: three instructions, twice the time when the loop crosses a page. An equal instruction count does not promise an equal clock. |
+| [Lemire — The x86-64 levels do not match the hardware](https://lemire.me/blog/2026/12/09/the-x86-64-levels-do-not-match-the-hardware/) | The psABI levels leave out instructions every part at that level has, so a tier is a feature set and not a level. |
 
 **A table row is a hypothesis about a kernel, never a verdict on the engine.** It cannot
 see register allocation around an inlined site, the other work in the loop, or the tree
 the search actually walks — `205f0052` was the same kernel length and still measured more
 instructions whole-engine. The gates in [idiomatic-zig.md](idiomatic-zig.md) decide;
 a table explains a result they measured, or says which measurement to take next.
+
+## Gates, CI and testing
+
+Background for [tooling-ci.md](tooling-ci.md).
+
+| Reference | Use |
+|---|---|
+| [matklad — Finding Bugs](https://matklad.github.io/2026/09/19/finding-bugs.html) | A bug the fuzzer missed is a defect in the fuzzer, and a generated input is worth what its oracle is worth. The oracle here is a pristine upstream build. |
+| [How SQLite Is Tested](https://www.sqlite.org/testing.html) | Malformed files, failed allocations and I/O errors, each driven by a harness of its own, which is the shape of `parity-malformed`. |
+| [Petrović et al. — Practical Mutation Testing at Scale (2021)](https://arxiv.org/abs/2102.11378) | Few mutants, chosen and only in changed code, over mutating a whole tree. A row of `negative_control.sh` is one such mutant. |
+| [GitHub Actions — workflow dependency lockfiles](https://docs.github.com/en/actions/concepts/security/workflow-dependency-lockfiles) | What `actions.lock` records and what the runner refuses. It pins actions, transitive ones included, and no reusable workflow. The procedure is [locking a workflow's dependencies](https://docs.github.com/en/actions/how-tos/secure-your-work/lock-workflow-dependencies). |
+| [GitHub Actions — secure use](https://docs.github.com/en/actions/reference/security/secure-use) | Token permissions, untrusted input and third-party actions. |
+| [zizmor — audits](https://docs.zizmor.sh/audits/) | Those rules as CI checks them, one page per finding. |
 
 ## Type theory and type design
 
@@ -182,4 +205,5 @@ implements what the paper describes.**
 |---|---|
 | John Lakos, *Large-Scale C++ Software Design* (1996) / *Volume I* (2019) | Physical design: components, levelization, escalation for breaking cycles, and the CCD/ACD/NCCD coupling `zig build arch-report` prints. |
 | [Mark Seemann — Composition Root](https://blog.ploeh.dk/2011/07/28/CompositionRoot/) | The pattern `main.zig` implements: one place that may reference everything, referenced by nothing, wiring implementations into the leaves at startup. See [architecture.md](architecture.md#the-composition-root-and-the-cycle-break-hooks). |
-| David L. Parnas, *On the Criteria To Be Used in Decomposing Systems into Modules* (CACM 15(12), 1972) | Information hiding — the criterion the zone split meets. |
+| [David L. Parnas — On the Criteria To Be Used in Decomposing Systems into Modules (CACM 15(12), 1972)](https://doi.org/10.1145/361598.361623) | Information hiding — the criterion the zone split meets. |
+| [Alex Kladov — ARCHITECTURE.md](https://matklad.github.io/2021/02/06/ARCHITECTURE.md.html) | A map answering where a thing lives, holding only what seldom changes. |
