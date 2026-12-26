@@ -244,13 +244,42 @@ pub fn applyCombinedDelta(
     psq_weights: [*]align(64) const i8,
     thr_weights: [*]align(64) const i8,
 ) void {
+    const args = .{ target, source, psq_removed, psq_added, thr_removed, thr_added, psq_weights, thr_weights };
+    // Give each pair of K32H3 counts its own body, upstream's 428d7c76b: 1 and 1 for a quiet
+    // move or a promotion, 2 and 1 for a capture, 1 and 2 for a capture walked backward, 2 and
+    // 2 for castling. A tile of 256 lanes leaves so few tests that the extra bodies cost more
+    // than they save.
+    if (comptime row_tile_width > 128) return @call(.auto, combinedDelta, .{null} ++ args);
+    if (psq_removed.len == 1) {
+        if (psq_added.len == 1) return @call(.auto, combinedDelta, .{[2]usize{ 1, 1 }} ++ args);
+        return @call(.auto, combinedDelta, .{[2]usize{ 1, 2 }} ++ args);
+    }
+    if (psq_added.len == 1) return @call(.auto, combinedDelta, .{[2]usize{ 2, 1 }} ++ args);
+    return @call(.auto, combinedDelta, .{[2]usize{ 2, 2 }} ++ args);
+}
+
+/// Sweep the tiles for `applyCombinedDelta`. `counts` holds the lengths of the two K32H3 lists,
+/// removed then added, when the caller has tested them; no tile tests them again.
+fn combinedDelta(
+    comptime counts: ?[2]usize,
+    target: []i16,
+    source: []const i16,
+    psq_removed: []const u16,
+    psq_added: []const u16,
+    thr_removed: []const u32,
+    thr_added: []const u32,
+    psq_weights: [*]align(64) const i8,
+    thr_weights: [*]align(64) const i8,
+) void {
+    const removed = if (counts) |n| psq_removed[0..n[0]] else psq_removed;
+    const added = if (counts) |n| psq_added[0..n[1]] else psq_added;
     const V = row_tile_width;
     const Vi16 = @Vector(V, i16);
     var d: usize = 0;
     while (d < half_dimensions) : (d += V) {
         var acc: Vi16 = source.ptr[d..][0..V].*;
-        tileRowsIncremental(u16, false, &acc, psq_removed, psq_weights, d);
-        tileRowsIncremental(u16, true, &acc, psq_added, psq_weights, d);
+        tileRowsIncremental(u16, false, &acc, removed, psq_weights, d);
+        tileRowsIncremental(u16, true, &acc, added, psq_weights, d);
         tileRows(u32, false, &acc, thr_removed, thr_weights, d);
         tileRows(u32, true, &acc, thr_added, thr_weights, d);
         target.ptr[d..][0..V].* = acc;
