@@ -38,10 +38,10 @@ pub const Classified = struct {
 };
 
 /// Collect every step reachable from `root`, inclusive, into `set`.
-fn reach(set: *std.AutoHashMap(*std.Build.Step, void), root: *std.Build.Step) void {
+fn reach(gpa: std.mem.Allocator, set: *std.AutoHashMapUnmanaged(*std.Build.Step, void), root: *std.Build.Step) void {
     if (set.contains(root)) return;
-    set.put(root, {}) catch @panic("OOM walking the step graph");
-    for (root.dependencies.items) |dep| reach(set, dep);
+    set.put(gpa, root, {}) catch @panic("OOM walking the step graph");
+    for (root.dependencies.items) |dep| reach(gpa, set, dep);
 }
 
 /// Hold every top-level step to the aggregates, and return one row per step.
@@ -54,7 +54,7 @@ fn reach(set: *std.AutoHashMap(*std.Build.Step, void), root: *std.Build.Step) vo
 /// A step with no dependencies is never covered -- see the header. That is the vacuity
 /// guard, and it is why this returns false on an empty list rather than the mathematically
 /// tidier true.
-fn subsumedBy(step: *std.Build.Step, set: *const std.AutoHashMap(*std.Build.Step, void)) bool {
+fn subsumedBy(step: *std.Build.Step, set: *const std.AutoHashMapUnmanaged(*std.Build.Step, void)) bool {
     if (step.dependencies.items.len == 0) return false;
     for (step.dependencies.items) |dep| if (!set.contains(dep)) return false;
     return true;
@@ -63,19 +63,19 @@ fn subsumedBy(step: *std.Build.Step, set: *const std.AutoHashMap(*std.Build.Step
 pub fn classify(b: *std.Build, aggregates: []const *std.Build.Step) []const Classified {
     const gpa = b.allocator;
 
-    var agg_set: std.AutoHashMap(*std.Build.Step, void) = .init(gpa);
-    for (aggregates) |agg| reach(&agg_set, agg);
+    var agg_set: std.AutoHashMapUnmanaged(*std.Build.Step, void) = .empty;
+    for (aggregates) |agg| reach(gpa, &agg_set, agg);
 
     // Every top-level step, paired with the set its own graph reaches. Built once: the
     // containment test below is quadratic in the step count, and at ~90 steps that is
     // nothing, but re-walking the graph inside the inner loop would not be.
-    const Root = struct { name: []const u8, step: *std.Build.Step, set: std.AutoHashMap(*std.Build.Step, void) };
+    const Root = struct { name: []const u8, step: *std.Build.Step, set: std.AutoHashMapUnmanaged(*std.Build.Step, void) };
     var roots: std.ArrayList(Root) = .empty;
     var it = config.topLevelSteps(b).iterator();
     while (it.next()) |entry| {
         const step = &entry.value_ptr.*.step;
-        var set: std.AutoHashMap(*std.Build.Step, void) = .init(gpa);
-        reach(&set, step);
+        var set: std.AutoHashMapUnmanaged(*std.Build.Step, void) = .empty;
+        reach(gpa, &set, step);
         roots.append(gpa, .{ .name = entry.key_ptr.*, .step = step, .set = set }) catch @panic("OOM");
     }
 

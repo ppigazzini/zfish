@@ -170,8 +170,8 @@ pub const Context = struct {
 
 /// Register both steps for every row and return check-name -> the CHECK run, which is what
 /// the aggregates wire themselves onto.
-pub fn register(ctx: Context) std.StringHashMap(*std.Build.Step.Run) {
-    var runs: std.StringHashMap(*std.Build.Step.Run) = .init(ctx.b.allocator);
+pub fn register(ctx: Context) std.StringHashMapUnmanaged(*std.Build.Step.Run) {
+    var runs: std.StringHashMapUnmanaged(*std.Build.Step.Run) = .empty;
     for (golden) |g| {
         const path = ctx.goldenPath(ctx.b, g.golden);
 
@@ -187,7 +187,7 @@ pub fn register(ctx: Context) std.StringHashMap(*std.Build.Step.Run) {
         const update_step = ctx.b.step(g.update_step, g.update_desc);
         update_step.dependOn(&update_cmd.step);
 
-        runs.put(g.check, check_cmd) catch @panic("OOM registering golden gates");
+        runs.put(ctx.b.allocator, g.check, check_cmd) catch @panic("OOM registering golden gates");
     }
     return runs;
 }

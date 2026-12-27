@@ -60,9 +60,9 @@ pub fn build(b: *std.Build) void {
     // function, and two tools parse them as text (see that file's header before reshaping
     // either literal).
     const module_specs = graph.specs;
-    var mods: std.StringHashMap(*std.Build.Module) = .init(b.allocator);
+    var mods: std.StringHashMapUnmanaged(*std.Build.Module) = .empty;
     for (module_specs) |spec| {
-        mods.put(spec.name, b.createModule(.{
+        mods.put(b.allocator, spec.name, b.createModule(.{
             .root_source_file = b.path(spec.path),
             .target = target,
             .optimize = optimize,
@@ -71,7 +71,7 @@ pub fn build(b: *std.Build) void {
     // Publish build_options through the same map the modules live in, so the standalone test
     // roots pick it up from one place. Adding it imperatively to the exe only is what left
     // `move_do` and `nnue_accumulator`'s own test roots without it.
-    mods.put("build_options", build_options_module) catch @panic("OOM building module graph");
+    mods.put(b.allocator, "build_options", build_options_module) catch @panic("OOM building module graph");
 
     const module_edges = graph.edges;
     // Name the edge rather than unwrapping blind: both ends are strings in a 380-row table, so a

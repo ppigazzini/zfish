@@ -68,7 +68,7 @@ fn stepShaped(tok: []const u8) bool {
 /// line, and stop at the first token that is not step-shaped -- an option, a redirect, a
 /// shell operator. Tokens are looked up whole in `steps`, so a name that is merely a prefix
 /// of a real step matches nothing.
-fn scanLine(line: []const u8, steps: *std.StringHashMap(State)) void {
+fn scanLine(line: []const u8, steps: *std.StringHashMapUnmanaged(State)) void {
     // A comment names a step, it does not run one.
     const trimmed = std.mem.trim(u8, line, " \t");
     if (trimmed.len == 0 or trimmed[0] == '#') return;
@@ -207,14 +207,14 @@ pub fn main(init: std.process.Init) !void {
     const root = args.items[1];
     const excuses_path = args.items[2];
 
-    var steps: std.StringHashMap(State) = .init(gpa);
-    defer steps.deinit();
+    var steps: std.StringHashMapUnmanaged(State) = .empty;
+    defer steps.deinit(gpa);
     for (args.items[3..]) |spec| {
         var f = std.mem.splitScalar(u8, spec, '|');
         const name = f.next() orelse fail("malformed classification '{s}'", .{spec});
         const agg = f.next() orelse fail("malformed classification '{s}'", .{spec});
         const covered_by = f.next() orelse fail("malformed classification '{s}'", .{spec});
-        try steps.put(name, .{
+        try steps.put(gpa, name, .{
             .in_aggregate = std.mem.eql(u8, agg, "agg"),
             .covered_by = covered_by,
         });

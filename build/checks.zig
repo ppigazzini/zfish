@@ -111,8 +111,8 @@ pub const Context = struct {
 };
 
 /// Register each check's step; return check-name -> run for the aggregates to wire.
-pub fn register(ctx: Context) std.StringHashMap(*std.Build.Step.Run) {
-    var runs: std.StringHashMap(*std.Build.Step.Run) = .init(ctx.b.allocator);
+pub fn register(ctx: Context) std.StringHashMapUnmanaged(*std.Build.Step.Run) {
+    var runs: std.StringHashMapUnmanaged(*std.Build.Step.Run) = .empty;
     for (checks) |c| {
         // "-" stands in for the golden path: these gates carry their verdict in the harness,
         // so there is no file to diff and nothing to regenerate -- hence no update step.
@@ -120,7 +120,7 @@ pub fn register(ctx: Context) std.StringHashMap(*std.Build.Step.Run) {
         if (c.needs_tb) cmd.step.dependOn(ctx.tb_step);
         const step = ctx.b.step(c.step, c.desc);
         step.dependOn(&cmd.step);
-        runs.put(c.check, cmd) catch @panic("OOM registering checks");
+        runs.put(ctx.b.allocator, c.check, cmd) catch @panic("OOM registering checks");
     }
     return runs;
 }

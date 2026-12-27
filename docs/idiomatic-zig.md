@@ -591,6 +591,7 @@ The spellings this tree uses, each against the one it replaced:
 | `b.build_root.path` / `b.root.root_dir.path` | `config.repoPath(b, sub)` | the field has been renamed across releases; one owner absorbs the next rename |
 | `b.build_root.handle` | `config.repoDir(b)` | the same field, as an `Io.Dir` |
 | `b.top_level_steps` | `config.topLevelSteps(b)` | a `b.package` field on master (0.18.0-dev.1708), the same map type on both |
+| `std.StringHashMap(V)` / `std.AutoHashMap(K, V)` made with `.init(gpa)` | `std.StringHashMapUnmanaged(V)` / `std.AutoHashMapUnmanaged(K, V)` made `.empty` | master (0.18.0-dev.1936) has one hash map, which keeps no allocator and takes it in the calls that need it; the `Unmanaged` names are that map there and the same shape on 0.17. Master drops them after 0.18 for `std.hash_map.String` and `.Auto`, which 0.17 does not have |
 | `walker.deinit()` on an `Io.Dir.Walker` | `std_compat.walkerDeinit(&walker, io)` | master passes the `Io`. A tool is its own root module and cannot import `build/config.zig`, so the tools' spellings live in `tools/std_compat.zig`, imported by relative path |
 | `std.Target.aarch64.cpu.generic` | `std_compat.genericCpuModel(.aarch64)` | master renamed the model `armv8a` and made `Cpu.Model.generic` return an optional; the shim unwraps it |
 | `b.pathFromRoot(x)` | `config.repoPath(b, x)` | removed |

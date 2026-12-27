@@ -118,8 +118,8 @@ pub const Context = struct {
 };
 
 /// Register every script gate; return step-name -> its run, for the aggregates to wire.
-pub fn register(ctx: Context) std.StringHashMap(*std.Build.Step.Run) {
-    var runs: std.StringHashMap(*std.Build.Step.Run) = .init(ctx.b.allocator);
+pub fn register(ctx: Context) std.StringHashMapUnmanaged(*std.Build.Step.Run) {
+    var runs: std.StringHashMapUnmanaged(*std.Build.Step.Run) = .empty;
     for (script_gates) |g| {
         const cmd = ctx.b.addSystemCommand(&.{ "bash", ctx.repoPath(ctx.b, g.script) });
         if (g.needs_engine) {
@@ -131,7 +131,7 @@ pub fn register(ctx: Context) std.StringHashMap(*std.Build.Step.Run) {
         if (g.env_name) |n| cmd.setEnvironmentVariable(n, g.env_value.?);
         const step = ctx.b.step(g.step, g.desc);
         step.dependOn(&cmd.step);
-        runs.put(g.step, cmd) catch @panic("OOM registering script gates");
+        runs.put(ctx.b.allocator, g.step, cmd) catch @panic("OOM registering script gates");
     }
     return runs;
 }
@@ -175,8 +175,8 @@ pub const lint_tools = [_]LintTool{
 };
 
 /// Register the Zig lint tools; return step-name -> run.
-pub fn registerLints(b: *std.Build) std.StringHashMap(*std.Build.Step.Run) {
-    var runs: std.StringHashMap(*std.Build.Step.Run) = .init(b.allocator);
+pub fn registerLints(b: *std.Build) std.StringHashMapUnmanaged(*std.Build.Step.Run) {
+    var runs: std.StringHashMapUnmanaged(*std.Build.Step.Run) = .empty;
     for (lint_tools) |t| {
         const exe = b.addExecutable(.{
             .name = std.Io.Dir.path.stem(t.source),
@@ -190,7 +190,7 @@ pub fn registerLints(b: *std.Build) std.StringHashMap(*std.Build.Step.Run) {
         cmd.setCwd(b.path("."));
         const step = b.step(t.step, t.desc);
         step.dependOn(&cmd.step);
-        runs.put(t.step, cmd) catch @panic("OOM registering lint tools");
+        runs.put(b.allocator, t.step, cmd) catch @panic("OOM registering lint tools");
     }
     return runs;
 }

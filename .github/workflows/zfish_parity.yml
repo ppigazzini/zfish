@@ -338,7 +338,7 @@ jobs:
       # in-flight work rather than on our regressions.
       - uses: mlugg/setup-zig@v2.2.1
         with:
-          version: 0.18.0-dev.1708+99ab0934a
+          version: 0.18.0-dev.1936+475c4cee8
 
       - name: Cache NNUE network
         uses: actions/cache@v6.1.0

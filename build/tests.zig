@@ -25,7 +25,7 @@ pub const Context = struct {
     target: std.Build.ResolvedTarget,
     optimize: std.lang.Optimize,
     /// The wired module graph, so a test root resolves the same imports the engine does.
-    mods: *std.StringHashMap(*std.Build.Module),
+    mods: *std.StringHashMapUnmanaged(*std.Build.Module),
     /// kcov output dir when -Dtest-coverage is on, else null.
     cov_dir: ?[]const u8,
     /// Shared counter so every coverage run gets a distinct output directory.
