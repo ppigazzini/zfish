@@ -20,7 +20,7 @@ const internal_dir = "<internal>";
 /// Name the embedded net's default (EvalFileDefaultName, evaluate.h), a build
 /// constant. Keep a single source of truth: engine.zig imports this via the
 /// "network" module rather than re-declaring it (a net bump edits one line).
-pub const default_eval_file_name = "nn-c4ea7c94357a.nnue";
+pub const default_eval_file_name = "nn-36f9fbc7c134.nnue";
 
 /// Size one layer stack the way C++ lays out upstream's `NetworkArchitecture`, which is what
 /// the verify banner multiplies by the stored stack count: every affine layer is an alignas(64) bias
