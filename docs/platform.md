@@ -148,7 +148,7 @@ report the config's node count and per-node CPU count, `distributeThreadsAmongNo
 `NumaConfig.distributeThreads`, and `setSystem`/`Hardware`/`None` plus `setFromString`
 install a new topology, which the resize that follows builds the pool over.
 `setFromString` returns whether the string parsed: an unparseable `NumaPolicy` is refused and
-the previous config stays live, matching upstream.
+the previous config stays live, where upstream exits.
 `configString` renders the live topology — the config, not the affinity mask, because
 once a `NumaPolicy` string installs a topology the mask no longer describes what the engine
 runs on. It is what the engine reports as `Available processors`.

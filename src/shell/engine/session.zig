@@ -174,8 +174,8 @@ pub fn optionOnChange(
             break :blk null;
         },
         option_callback_numa_policy => blk: {
-            // Report the refusal in upstream's words (engine.cpp:78-79) and emit no
-            // topology lines -- the option did not take effect.
+            // Report the refusal and emit no topology lines: the option did not take effect.
+            // Upstream exits here (engine.cpp:76-81); zfish has the previous policy to keep.
             if (!setNumaConfigFromOptionEngine(engine_ptr, value))
                 break :blk allocMessage(
                     std.heap.c_allocator,
@@ -355,7 +355,7 @@ pub fn goEngine(engine_ptr: *engine_object.EngineObject, limits_ptr: *const work
 }
 
 /// Install the topology the NumaPolicy option names; report whether it was usable. Mirror
-/// upstream's `bool Engine::set_numa_config_from_option` (engine.cpp:219): a custom string
+/// upstream's `bool Engine::set_numa_config_from_option` (engine.cpp:226): a custom string
 /// that will not parse is REFUSED -- return false WITHOUT touching the config and WITHOUT
 /// resizing the threads, so the previous topology stays live. This returned void and
 /// resized unconditionally, so an unparseable policy silently became a binding policy.

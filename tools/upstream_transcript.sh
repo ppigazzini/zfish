@@ -162,6 +162,13 @@ replica_words() {
     sed -E 's/^(info string Network replica [0-9]+: )Shared memory\.$/\1Local memory./'
 }
 
+# Say upstream's refusal of a NumaPolicy in zfish's words. Upstream exits on one (bdd7e18ed) and
+# zfish keeps the previous policy, so a case that may send one sends it last. Rewrite the
+# oracle's side alone: which strings are refused, and the value each reply quotes, stay compared.
+refusal_words() {
+    sed -E "s/^info string CRITICAL ERROR: (NumaPolicy: invalid value '.*')\$/info string \1, keeping previous config./"
+}
+
 run_case() {
     local label="$1" script="$2" prefix="${3:-}"
     local ours theirs delta unknown hold ours_raw theirs_raw ours_late theirs_late late
@@ -176,7 +183,7 @@ run_case() {
     ours_raw="$(mktemp)"; theirs_raw="$(mktemp)"
     drive "$OUR_DIR"   "$OUR_BIN"    "$script" "$prefix" "$hold" "$ours_raw";   ours_late=$DRIVE_LATE
     drive "$THEIR_DIR" "$ORACLE_BIN" "$script" "$prefix" "$hold" "$theirs_raw"; theirs_late=$DRIVE_LATE
-    ours="$(normalise <"$ours_raw")"; theirs="$(normalise <"$theirs_raw" | replica_words)"
+    ours="$(normalise <"$ours_raw")"; theirs="$(normalise <"$theirs_raw" | replica_words | refusal_words)"
     rm -f "$ours_raw" "$theirs_raw"
 
     # A side that ran out of hold answered a truncation, and the diff below cannot tell.
@@ -410,14 +417,15 @@ isready
 quit
 '
 
+# Size the pool first: the reply to an accepted policy then reports four threads over the new
+# topology, and nothing follows a refused one, which ends the oracle.
 printf 'NumaPolicy shapes\n'
 for value in auto hardware none system \
              '0-3' '0-1:2-3' '0-3,8:4-7' '5,7,9' '7' \
              '0 1,2' '0,x,2' '0,0' '3-0' '1-2-3' 'x' ' x' '+2' '-1' '' \
              '0-99999999999' '0-1::2-3' '0-3:65535' '0-65535'; do
-    run_case "NumaPolicy='$value'" "setoption name NumaPolicy value $value
-setoption name Threads value 4
-isready
+    run_case "NumaPolicy='$value'" "setoption name Threads value 4
+setoption name NumaPolicy value $value
 quit
 "
 done

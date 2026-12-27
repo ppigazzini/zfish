@@ -101,7 +101,7 @@ pub fn cpusInNode(numa_config: *const NumaConfig, node: usize) usize {
 /// Parse an explicit "NumaPolicy" topology ("0-3,8:4-7") and install it; return whether it
 /// parsed. Every CPU it names must be online here, whatever this process's affinity. On a bad
 /// string upstream's from_string returns nullopt and the caller REFUSES the option
-/// (engine.cpp:236-237), leaving the previous config in place, so return false rather than
+/// (engine.cpp:237-238), leaving the previous config in place, so return false rather than
 /// install a partial config that the pool would then bind from.
 /// The parser sets custom_affinity, which upstream honours by always binding (numa.h:768).
 pub fn setFromString(numa_config: *NumaConfig, ptr: [*]const u8, len: usize) bool {
