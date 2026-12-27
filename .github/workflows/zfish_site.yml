@@ -45,7 +45,7 @@ jobs:
       # --strict fails the build on a broken link, a missing anchor or a page off the nav.
       - run: uv run --no-sync zensical build --strict
       # zensical builds into ./site (upload-pages-artifact reads ./_site by default).
-      - uses: actions/upload-pages-artifact@v5.0.0
+      - uses: actions/upload-pages-artifact@v5.0.1
         with:
           path: site
 
