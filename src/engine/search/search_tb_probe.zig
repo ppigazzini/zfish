@@ -46,7 +46,25 @@ pub const Outcome = union(enum) {
 /// VALUE_TB..VALUE_TB_WIN range and cut or adjust. Gate on the worker's tb_config.cardinality,
 /// which is 0 without a SyzygyPath, so a default build (and bench) never enters here and the
 /// node count is unchanged.
-pub fn probeAtNode(
+///
+/// Test for loaded tables in the node itself and leave the probe out of line: as one function,
+/// it cost every node a call with ten arguments to learn that there are none.
+pub inline fn probeAtNode(
+    ctx: *const QCtx,
+    pos_ptr: *Position,
+    ss: *const SearchStack,
+    comptime pv_node: bool,
+    depth: i32,
+    alpha: i32,
+    beta: i32,
+    pos_key: u64,
+    writer: anytype,
+) Outcome {
+    if (ctx.worker.tb_config.cardinality == 0) return .none;
+    return probeLoaded(ctx, pos_ptr, ss, pv_node, depth, alpha, beta, pos_key, writer);
+}
+
+noinline fn probeLoaded(
     ctx: *const QCtx,
     pos_ptr: *Position,
     ss: *const SearchStack,
@@ -60,8 +78,6 @@ pub fn probeAtNode(
     const pos = pos_ptr;
     const tb_cfg = &ctx.worker.tb_config;
     const cardinality = tb_cfg.cardinality;
-    if (cardinality == 0) return .none;
-
     const pieces_count: i32 = @popCount(pos.by_type_bb[0]);
     const probe_depth = tb_cfg.probe_depth;
     if (pieces_count > cardinality or
