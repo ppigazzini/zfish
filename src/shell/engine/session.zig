@@ -22,7 +22,6 @@ const misc_port = @import("misc");
 const thread_port = @import("thread");
 const tt_port = @import("tt");
 const worker_layout = @import("worker_layout");
-const tablebase = @import("tablebase");
 const option_port = @import("option");
 const state_list = @import("state_list");
 const numa = @import("numa");

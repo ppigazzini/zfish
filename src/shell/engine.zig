@@ -8,8 +8,6 @@
 //! engine/session.zig; here only present it. Force-compile the layout-critical engine-graph
 //! leaves below so their @sizeOf asserts are build-verified, not dead source.
 
-const std = @import("std");
-
 /// Keep the side shared-histories map as its own state-owning leaf.
 const engine_shared_histories = @import("engine/shared_histories.zig");
 pub const sharedHistoriesPtr = engine_shared_histories.sharedHistoriesPtr;

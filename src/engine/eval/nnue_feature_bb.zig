@@ -3,17 +3,12 @@
 // feature core stays under the file-size budget. std-only, no NNUE state -- the
 // parent aliases these back in. Behaviour is identical (bench 2497913).
 
-const std = @import("std");
-
 const white: u8 = 0;
-const black: u8 = 1;
-const pawn_piece_type: u8 = 1;
 const knight_piece_type: u8 = 2;
 const bishop_piece_type: u8 = 3;
 const rook_piece_type: u8 = 4;
 const queen_piece_type: u8 = 5;
 const king_piece_type: u8 = 6;
-const no_piece: u8 = 0;
 const file_a_bb: u64 = 0x0101010101010101;
 const file_h_bb: u64 = file_a_bb << 7;
 const north: i8 = 8;
@@ -60,18 +55,10 @@ pub fn shift(dir: i8, bitboard: u64) u64 {
     };
 }
 
-pub fn pawnPushOrAttacks(color: u8, square: usize) u64 {
-    const one = squareBb(square);
-    return if (color == white)
-        shift(north, one) | shift(north_west, one) | shift(north_east, one)
-    else
-        shift(south, one) | shift(south_west, one) | shift(south_east, one);
-}
-
 /// Diagonal pawn attacks only (no single push) -- upstream's PseudoAttacks[color][sq] after
 /// the "Optimize attacks" refactor. The SFNNv16 threat feature set enumerates a pawn's
-/// targets over these two squares, not the three of pawnPushOrAttacks: the pawn-in-front
-/// (pusher) input was removed once pawn-pawn interactions moved to the PP_3Wide feature set.
+/// targets over these two squares: the pawn in front of it belongs to the PP_3Wide feature
+/// set, which holds the pawn-pawn interactions.
 pub fn pawnAttacksOnly(color: u8, square: usize) u64 {
     const one = squareBb(square);
     return if (color == white)
@@ -158,13 +145,6 @@ fn classicalAttack(comptime dirs: []const i8, square: usize, occupied: u64) u64 
         attacks |= ray ^ ray_table[d][stop];
     }
     return attacks;
-}
-
-pub fn pawnSinglePush(color: u8, bitboard: u64) u64 {
-    return if (color == white)
-        shift(north, bitboard)
-    else
-        shift(south, bitboard);
 }
 
 pub fn popLsb(bitboard: *u64) usize {

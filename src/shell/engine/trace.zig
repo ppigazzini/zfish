@@ -13,13 +13,11 @@
 // trace types) and aliases `fen` for its perft/flip callers.
 
 const std = @import("std");
-const c = @import("libc");
 
 /// The raw std.c.malloc AccumulatorStack/RefreshCache blocks below stay on std.c.free;
 /// every rendered string here is an owned slice freed through the Allocator interface.
 const position_snapshot = @import("position_snapshot");
 const position_port = @import("position");
-const uci_move = @import("uci_move");
 const nnue_acc = @import("nnue_accumulator");
 const evaluate_mod = @import("evaluate");
 const worker_layout = @import("worker_layout");
@@ -43,12 +41,10 @@ const verifyNetwork = engine_nnue.verifyNetwork;
 const square_count: usize = 64;
 const piece_to_char = " PNBRQK  pnbrqk";
 const white: u8 = 0;
-const black: u8 = 1;
 const white_oo: u8 = 1;
 const white_ooo: u8 = 2;
 const black_oo: u8 = 4;
 const black_ooo: u8 = 8;
-const sq_none: u8 = 64;
 const max_ply: i32 = 246;
 const value_mate: i32 = 32000;
 const value_tb: i32 = value_mate - max_ply - 1;

@@ -6,7 +6,6 @@
 
 const std = @import("std");
 const build_options = @import("build_options");
-const position_snapshot = @import("position_snapshot");
 const position_types = @import("position_types");
 const Position = position_types.Position;
 const nnue_feature = @import("nnue_feature");

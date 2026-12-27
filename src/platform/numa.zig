@@ -1,6 +1,5 @@
-//! Expose the NUMA topology surface. zfish runs single-node: binding is
-//! a no-op, every thread maps to node 0, and execute-on-node runs the callback inline. Keep as a
-//! real module so the engine/thread paths call it as ordinary Zig instead of main.zig C-ABI glue.
+//! Expose the NUMA topology surface: the configuration, and the node each thread is assigned
+//! to. No CPU affinity is ever applied, so an assignment sizes the histories and moves no thread.
 
 const std = @import("std");
 
@@ -71,15 +70,6 @@ pub fn distributeThreadsAmongNodes(numa_context: *const NumaReplicationContext, 
     defer std.heap.c_allocator.free(ns);
     @memcpy(out_nodes[0..requested], ns);
     return @max(cfg.nodes.items.len, 1);
-}
-
-pub fn executeOnNode(
-    _: *const anyopaque,
-    _: usize,
-    callback: *const fn (?*anyopaque) void,
-    context: ?*anyopaque,
-) void {
-    callback(context);
 }
 
 /// Report the node count from the real topology (upstream NumaConfig::num_numa_nodes).

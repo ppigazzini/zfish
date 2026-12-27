@@ -27,7 +27,6 @@ const makePiece = nnue_feature_bb.makePiece;
 const constexprPopcount = nnue_feature_bb.constexprPopcount;
 const typeOf = nnue_feature_bb.typeOf;
 const colorOf = nnue_feature_bb.colorOf;
-const pawnPushOrAttacks = nnue_feature_bb.pawnPushOrAttacks;
 const pawnAttacksOnly = nnue_feature_bb.pawnAttacksOnly;
 const pseudoAttacks = nnue_feature_bb.pseudoAttacks;
 const squareBb = nnue_feature_bb.squareBb;

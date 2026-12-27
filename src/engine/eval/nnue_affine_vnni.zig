@@ -135,10 +135,7 @@ pub inline fn affineVnni(
             }
         }
     } else {
-        // Dense: every group, rotated across the chains the same way affineAvx2 does. This was
-        // a GroupIter(false), whose whole body was `return g++` -- a plain counter is the same
-        // ascending sequence, and it keeps this leaf independent of the bitset iterator that
-        // now lives next to the tiers that still walk one.
+        // Dense: every group, rotated across the chains the same way affineAvx2 does.
         const groups = input.len / 4;
         var g: usize = 0;
         outer: while (true) {

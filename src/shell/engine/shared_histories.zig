@@ -3,7 +3,6 @@
 // lazy map); position + std only.
 
 const std = @import("std");
-const position_port = @import("position");
 const search_driver = @import("search_driver");
 
 var side_shared_histories: ?search_driver.SharedHistoriesMap = null;

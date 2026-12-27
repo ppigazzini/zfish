@@ -37,10 +37,6 @@ pub fn setLayerStackTable(table: *const LayerStackTable) void {
     layer_stack_table = table.*;
 }
 
-pub fn layerStackTable() *const LayerStackTable {
-    return &layer_stack_table;
-}
-
 /// Name the stored stack a key evaluates with.
 pub fn layerStackIndex(key: usize) usize {
     return layer_stack_table.index[key];

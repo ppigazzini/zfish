@@ -197,7 +197,7 @@ pub fn clearWorkerHistories(wl: *WorkerLayout) void {
     fillI16Slice(&w.continuation_correction_history, 5);
 }
 
-// Find captureStage / moveIsOk / statsUpdate / captVal / captEntry / workerHistories
+// Find captureStage / moveIsOk / statsUpdate / captEntry / workerHistories
 // in the search_common leaf, shared with the history-update code.
 
 /// Own the bonus scaling + gravity update sequence; the caller resolves the table

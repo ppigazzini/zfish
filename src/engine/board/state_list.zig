@@ -26,7 +26,6 @@ pub const StateInfo = position_types.StateInfo;
 
 /// Define the StateInfo block size. Pinned by worker_layout.zig (state_info_size = 232).
 pub const state_info_size: usize = 232;
-pub const state_info_align: usize = 8;
 
 comptime {
     std.debug.assert(@sizeOf(StateInfo) == state_info_size);

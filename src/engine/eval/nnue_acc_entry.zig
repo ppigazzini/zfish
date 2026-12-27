@@ -2,7 +2,6 @@
 // the previous slot: the entry diff itself, and the hybrid step built on two of them. Split out of nnue_acc_update.zig, which the god-file gate put over its line when
 // the hybrid step landed. One-way: nnue_acc_update imports this, never the reverse.
 
-const std = @import("std");
 const position_types = @import("position_types");
 const Position = position_types.Position;
 const nnue_feature = @import("nnue_feature");

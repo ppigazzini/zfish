@@ -17,7 +17,7 @@ for the same position.
 | `network_parse.zig` | the READER: the file header, the layer-stack table, the feature transformer, the layer stacks — everything that walks an untrusted `.nnue` into the live weights. Split from `network.zig` on the 500-line lint along the seam that file already had, so what remains there is the option-facing face |
 | `nnue_parse.zig` | the `.nnue` byte format: the little-endian sections that write each blob region at the offset `nnue_dimensions.zig` owns, `weightIndexScrambled` |
 | `nnue_weight_storage.zig` | the weight arenas (`ftStorage`, `layerStorage`), the loaded net's layer-stack table (`LayerStackTable`) and the loaded net's name (`nnCurrent`) |
-| `nnue_hash.zig` | the net-identity hashes: `hashBytes` (MurmurHash2-64A), the feature-transformer / architecture / network hash values, and the content hashes |
+| `nnue_hash.zig` | the structure hash the net file's header is checked against: the feature-transformer, architecture and network hash values |
 | **feature transformer** | |
 | `nnue_feature.zig` | the FullThreats feature set and K32H3 indexing: `halfMakeIndex`, `halfBlock`, `threatIndex`, the changed/active index lists (including the both-perspectives producer), and the refresh predicates; re-exports the PP_3Wide surface |
 | `nnue_feature_pp.zig` | the PP_3Wide (pawn-pair) feature set: `ppMakeIndex`, its active/changed producers, and the both-perspectives topology walk |
@@ -38,7 +38,7 @@ for the same position.
 | **inference** | |
 | `nnue_inference.zig` | the forward pass: the affine layers and bucket selection — it drives the activations, it does not own them |
 | `nnue_activations.zig` | the layer activations in every shape upstream emits: `sqrClippedReLU`, `clippedReLU`, and the fused `sqrClipPair`/`128`/`512` that produce both outputs in one pass, behind the `avx512_pair_activations` and `sse_pair_activations` tier gates. The forward driver picks a shape at comptime; the anchor is what pins that all of them agree |
-| `nnue_affine.zig` | `affineDpbusd` and the non-VNNI affine kernels: the AVX2/SSSE3 maddubs dots, the `OUT == 1` contiguous dot, the portable reduction, and `GroupIter` |
+| `nnue_affine.zig` | `affineDpbusd` and the non-VNNI affine kernels: the AVX2/SSSE3 maddubs dots, the `OUT == 1` contiguous dot, and the portable reduction |
 | `nnue_affine_vnni.zig` | the AVX-512 VNNI kernel `affineVnni` — `vpdpbusd` plus the two sparse walks (index-list cursor under VBMI2, hoisted bitset otherwise) |
 | `nnue_affine_load.zig` | `loadW`, the alignment-asserting weight-chunk load both affine files share |
 | `evaluate.zig` | `scaleEvaluation` — scaling the network output by material and the 50-move counter into the final score — and `formatTrace`, the `eval` command's trace renderer (built by the file-local `formatTraceAlloc`) |

@@ -14,7 +14,6 @@ const Position = position_types.Position;
 // than importing position -- position (the search driver) imports uci_move to format
 // its emit output, so uci_move must not import position back (would cycle).
 
-const normal_move: u16 = 0;
 const promotion_move: u16 = 1 << 14;
 const castling_move: u16 = 3 << 14;
 const knight: u8 = 2;

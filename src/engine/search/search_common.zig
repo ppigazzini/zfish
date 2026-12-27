@@ -92,9 +92,6 @@ pub inline fn statsUpdateValue(entry: *i16, val: i32, bonus: i32, comptime limit
 pub inline fn captIndex(pc: u8, to: u8, to_attacked: bool, captured_type: u8) usize {
     return @as(usize, pc) * 1024 + @as(usize, to) * 16 + @as(usize, @intFromBool(to_attacked)) * 8 + captured_type;
 }
-pub inline fn captVal(w: *WorkerHistories, pc: u8, to: u8, to_attacked: bool, captured_type: u8) i32 {
-    return w.capture_history[captIndex(pc, to, to_attacked, captured_type)];
-}
 pub inline fn captEntry(w: *WorkerHistories, pc: u8, to: u8, to_attacked: bool, captured_type: u8) *i16 {
     return &w.capture_history[captIndex(pc, to, to_attacked, captured_type)];
 }

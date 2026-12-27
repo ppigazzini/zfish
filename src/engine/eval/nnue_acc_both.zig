@@ -10,7 +10,6 @@
 //! the same order, so the evaluation is unchanged -- which is also why no value gate can
 //! tell whether this step ran (see nnue_acc_update.PathCounts).
 
-const std = @import("std");
 const nnue_feature = @import("nnue_feature");
 
 const nnue_acc_rowops = @import("nnue_acc_rowops");

@@ -1,12 +1,9 @@
 const std = @import("std");
 const builtin = @import("builtin");
-const nnue_parse = @import("nnue_parse.zig");
 const nnue_dims = @import("nnue_dimensions");
-const nnue_hash = @import("nnue_hash.zig");
 const weight_storage = @import("nnue_weight_storage.zig");
 const nnue_inference = @import("nnue_inference.zig");
 const position_types = @import("position_types");
-const nnue_accumulator_port = @import("nnue_accumulator");
 const network_parse = @import("network_parse.zig");
 
 /// Take the .nnue READER from network_parse.zig, split off on the 500-line lint. The seam is
@@ -20,7 +17,6 @@ const network_version = network_parse.network_version;
 const Position = position_types.Position;
 
 const internal_dir = "<internal>";
-const none_name = "None";
 /// Name the embedded net's default (EvalFileDefaultName, evaluate.h), a build
 /// constant. Keep a single source of truth: engine.zig imports this via the
 /// "network" module rather than re-declaring it (a net bump edits one line).
@@ -77,16 +73,6 @@ pub const VerifyInfo = struct {
 const embedded_nnue_stub = [_]u8{0};
 fn networkEmbeddedBytes() ByteView {
     return .{ .ptr = &embedded_nnue_stub, .len = 1 };
-}
-
-/// Read the affine-layer byte sizes from the weight-storage owner, which lays the
-/// per-bucket arena out from the same table -- one source, so the parse destination
-/// and the arena layout cannot disagree.
-fn layerBiasesBytes(idx: usize) usize {
-    return weight_storage.layer_biases_bytes[idx];
-}
-fn layerWeightsBytes(idx: usize) usize {
-    return weight_storage.layer_weights_bytes[idx];
 }
 
 pub fn load(root_directory: []const u8, requested_path: []const u8) void {

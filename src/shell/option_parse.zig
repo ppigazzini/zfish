@@ -1,6 +1,6 @@
 // Parse UCI option strings, split out of option.zig. Provide case-insensitive
-// name compare, the setoption/validate/tune parsers (allocating + wrapper
-// forms), and their combo/int/whitespace helpers plus the OOM-unwind gates.
+// name compare, the setoption parser (allocating + wrapper forms), and the
+// int/whitespace helpers plus the OOM-unwind gate.
 // Depend only on std -- no OptionsModel and no global state -- so the
 // model/facade side imports this leaf without a cycle.
 
@@ -9,16 +9,6 @@ const std = @import("std");
 pub const ParsedSetOption = struct {
     name: ?[]u8,
     value: ?[]u8,
-};
-
-pub const AssignmentResult = struct {
-    accepted: u8,
-    normalized_value: ?[]u8,
-};
-
-pub const TuneNextResult = struct {
-    token: ?[]u8,
-    remaining: ?[]u8,
 };
 
 pub fn caseInsensitiveLess(left: []const u8, right: []const u8) bool {
@@ -36,31 +26,6 @@ pub fn caseInsensitiveLess(left: []const u8, right: []const u8) bool {
 
 pub fn parseSetOption(input: []const u8) ParsedSetOption {
     return parseSetOptionAlloc(std.heap.c_allocator, input) catch .{ .name = null, .value = null };
-}
-
-pub fn comboEquals(current: []const u8, query: []const u8) bool {
-    return !caseInsensitiveLess(current, query) and !caseInsensitiveLess(query, current);
-}
-
-pub fn validateAssignment(
-    type_name: []const u8,
-    value: []const u8,
-    min_value: i32,
-    max_value: i32,
-    default_value: []const u8,
-) AssignmentResult {
-    return validateAssignmentAlloc(std.heap.c_allocator, type_name, value, min_value, max_value, default_value) catch .{
-        .accepted = 0,
-        .normalized_value = null,
-    };
-}
-
-pub fn tuneNext(names: []const u8, pop: u8) TuneNextResult {
-    return tuneNextAlloc(std.heap.c_allocator, names, pop) catch .{ .token = null, .remaining = null };
-}
-
-pub fn tuneShouldMakeOption(min_value: i32, max_value: i32) bool {
-    return min_value != max_value;
 }
 
 fn parseSetOptionAlloc(allocator: std.mem.Allocator, input: []const u8) !ParsedSetOption {
@@ -107,106 +72,6 @@ fn parseSetOptionAlloc(allocator: std.mem.Allocator, input: []const u8) !ParsedS
     return .{ .name = name_c, .value = value_c };
 }
 
-fn validateAssignmentAlloc(
-    allocator: std.mem.Allocator,
-    type_name: []const u8,
-    value: []const u8,
-    min_value: i32,
-    max_value: i32,
-    default_value: []const u8,
-) !AssignmentResult {
-    if (!std.mem.eql(u8, type_name, "button") and !std.mem.eql(u8, type_name, "string") and value.len == 0) {
-        return .{ .accepted = 0, .normalized_value = null };
-    }
-
-    if (std.mem.eql(u8, type_name, "check")) {
-        if (!std.mem.eql(u8, value, "true") and !std.mem.eql(u8, value, "false")) {
-            return .{ .accepted = 0, .normalized_value = null };
-        }
-    } else if (std.mem.eql(u8, type_name, "spin")) {
-        const parsed = parseSignedInt(value) orelse return .{ .accepted = 0, .normalized_value = null };
-        if (parsed < min_value or parsed > max_value) {
-            return .{ .accepted = 0, .normalized_value = null };
-        }
-    } else if (std.mem.eql(u8, type_name, "combo")) {
-        if (std.mem.eql(u8, value, "var") or !comboContains(default_value, value)) {
-            return .{ .accepted = 0, .normalized_value = null };
-        }
-    }
-
-    if (std.mem.eql(u8, type_name, "button")) {
-        return .{ .accepted = 1, .normalized_value = null };
-    }
-
-    const normalized = if (std.mem.eql(u8, type_name, "string") and std.mem.eql(u8, value, "<empty>"))
-        ""
-    else
-        value;
-
-    return .{
-        .accepted = 1,
-        .normalized_value = try allocCString(allocator, normalized),
-    };
-}
-
-fn tuneNextAlloc(allocator: std.mem.Allocator, names: []const u8, pop: u8) !TuneNextResult {
-    var remaining = names;
-    var token: std.ArrayList(u8) = .empty;
-    defer token.deinit(allocator);
-
-    while (true) {
-        const comma_index = std.mem.findScalar(u8, remaining, ',') orelse remaining.len;
-        const segment = trimAsciiWhitespace(remaining[0..comma_index]);
-        try token.appendSlice(allocator, segment);
-
-        if (countChar(token.items, '(') == countChar(token.items, ')')) {
-            break;
-        }
-
-        if (comma_index == remaining.len) {
-            break;
-        }
-
-        remaining = remaining[comma_index + 1 ..];
-    }
-
-    const next_remaining = if (pop != 0) blk: {
-        const comma_index = std.mem.findScalar(u8, names, ',') orelse names.len;
-        if (comma_index == names.len) {
-            break :blk "";
-        }
-
-        var balance_names = names;
-        var local_token: std.ArrayList(u8) = .empty;
-        defer local_token.deinit(allocator);
-        while (true) {
-            const index = std.mem.findScalar(u8, balance_names, ',') orelse balance_names.len;
-            const segment = trimAsciiWhitespace(balance_names[0..index]);
-            try local_token.appendSlice(allocator, segment);
-            if (countChar(local_token.items, '(') == countChar(local_token.items, ')') or index == balance_names.len) {
-                break :blk if (index == balance_names.len) "" else balance_names[index + 1 ..];
-            }
-            balance_names = balance_names[index + 1 ..];
-        }
-    } else names;
-
-    // As in parseSetOptionAlloc: free the first result if the second alloc fails.
-    const token_c = try allocCString(allocator, token.items);
-    errdefer if (token_c) |t| allocator.free(t);
-    const remaining_c = try allocCString(allocator, next_remaining);
-    return .{ .token = token_c, .remaining = remaining_c };
-}
-
-fn comboContains(options: []const u8, value: []const u8) bool {
-    var token_iter = std.mem.tokenizeAny(u8, options, " \t\r\n");
-    while (token_iter.next()) |token| {
-        if (comboEquals(token, value)) {
-            return true;
-        }
-    }
-    return false;
-}
-
 pub fn parseSignedInt(input: []const u8) ?i32 {
     const trimmed = trimAsciiWhitespace(input);
     return std.fmt.parseInt(i32, trimmed, 10) catch null;
@@ -226,16 +91,6 @@ fn trimAsciiWhitespace(input: []const u8) []const u8 {
         end -= 1;
     }
     return input[start..end];
-}
-
-fn countChar(input: []const u8, needle: u8) usize {
-    var count: usize = 0;
-    for (input) |byte| {
-        if (byte == needle) {
-            count += 1;
-        }
-    }
-    return count;
 }
 
 fn asciiLower(byte: u8) u8 {
@@ -260,27 +115,6 @@ test "parseSetOptionAlloc unwinds leak-free on every allocation failure" {
             const parsed = try parseSetOptionAlloc(a, "name Threads value 8");
             if (parsed.name) |n| a.free(n);
             if (parsed.value) |v| a.free(v);
-        }
-    };
-    try std.testing.checkAllAllocationFailures(std.testing.allocator, T.run, .{});
-}
-
-test "validateAssignmentAlloc unwinds leak-free on every allocation failure" {
-    const T = struct {
-        fn run(a: std.mem.Allocator) !void {
-            const res = try validateAssignmentAlloc(a, "spin", "8", 1, 1024, "1");
-            if (res.normalized_value) |v| a.free(v);
-        }
-    };
-    try std.testing.checkAllAllocationFailures(std.testing.allocator, T.run, .{});
-}
-
-test "tuneNextAlloc unwinds leak-free on every allocation failure" {
-    const T = struct {
-        fn run(a: std.mem.Allocator) !void {
-            const res = try tuneNextAlloc(a, "a(1),b(2),c(3)", 1);
-            if (res.token) |t| a.free(t);
-            if (res.remaining) |r| a.free(r);
         }
     };
     try std.testing.checkAllAllocationFailures(std.testing.allocator, T.run, .{});
@@ -343,25 +177,5 @@ test "fuzz: caseInsensitiveLess is a strict weak ordering" {
         try testing.expect(!caseInsensitiveLess(sa, sa));
         // Assert asymmetry: not both a < b and b < a
         try testing.expect(!(caseInsensitiveLess(sa, sb) and caseInsensitiveLess(sb, sa)));
-    }
-}
-
-test "fuzz: validateAssignment / tuneNext never crash" {
-    var prng: std.Random.DefaultPrng = .init(0x9E37_79B9);
-    const rand = prng.random();
-    const types = [_][]const u8{ "spin", "check", "string", "combo", "button", "junk" };
-    var vbuf: [40]u8 = undefined;
-    for (0..20000) |_| {
-        const ty = types[rand.uintLessThan(usize, types.len)];
-        const vlen = rand.uintLessThan(usize, vbuf.len + 1);
-        for (vbuf[0..vlen]) |*x| x.* = rand.int(u8);
-        const val = vbuf[0..vlen];
-        const mn = rand.int(i32);
-        const mx = rand.int(i32);
-        const res = validateAssignment(ty, val, mn, mx, val);
-        freeCStr(res.normalized_value);
-        const tn = tuneNext(val, rand.int(u8));
-        freeCStr(tn.token);
-        freeCStr(tn.remaining);
     }
 }

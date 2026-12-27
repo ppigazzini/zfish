@@ -95,13 +95,7 @@ pub fn renderOptions() ?[]u8 {
 /// facade below reuse, so every call site stays unqualified.
 const option_parse = @import("option_parse.zig");
 pub const ParsedSetOption = option_parse.ParsedSetOption;
-pub const AssignmentResult = option_parse.AssignmentResult;
-pub const TuneNextResult = option_parse.TuneNextResult;
 pub const parseSetOption = option_parse.parseSetOption;
-pub const validateAssignment = option_parse.validateAssignment;
-pub const tuneNext = option_parse.tuneNext;
-pub const comboEquals = option_parse.comboEquals;
-pub const tuneShouldMakeOption = option_parse.tuneShouldMakeOption;
 const caseInsensitiveLess = option_parse.caseInsensitiveLess;
 const parseSignedInt = option_parse.parseSignedInt;
 const nameEquals = option_parse.nameEquals;
@@ -125,8 +119,6 @@ pub const optionKindName = option_model.optionKindName;
 pub const OptionEntry = option_model.OptionEntry;
 pub const SetOutcome = option_model.SetOutcome;
 pub const OptionsModel = option_model.OptionsModel;
-pub const StandardOptionParams = option_model.StandardOptionParams;
-pub const registerStandardOptions = option_model.registerStandardOptions;
 pub const callbackKindForName = option_model.callbackKindForName;
 pub const callback_none = option_model.callback_none;
 pub const callback_debug_log_file = option_model.callback_debug_log_file;

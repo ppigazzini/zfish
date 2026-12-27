@@ -33,8 +33,6 @@ const pext64 = struct {
 /// leaf (top-level decls are order-independent).
 const bitboard_geom = @import("bitboard_geom.zig");
 const PieceType = bitboard_geom.PieceType;
-const betweenSquares = bitboard_geom.betweenSquares;
-const lineStep = bitboard_geom.lineStep;
 const knightAttacks = bitboard_geom.knightAttacks;
 const kingAttacks = bitboard_geom.kingAttacks;
 const squareAt = bitboard_geom.squareAt;
@@ -233,50 +231,10 @@ pub fn rayPass(s1: u8, s2: u8) u64 {
     return ray_pass_bb[s1][s2];
 }
 
-pub fn pretty(bitboard: u64) ?[]u8 {
-    return prettyAlloc(bitboard) catch null;
-}
-
-fn prettyAlloc(bitboard: u64) ![]u8 {
-    const allocator = std.heap.c_allocator;
-    var buffer: std.ArrayList(u8) = .empty;
-    errdefer buffer.deinit(allocator);
-
-    try buffer.appendSlice(allocator, "+---+---+---+---+---+---+---+---+\n");
-
-    var rank: i32 = 7;
-    while (true) : (rank -= 1) {
-        for (0..8) |file| {
-            const square: usize = @intCast(rank * 8 + @as(i32, @intCast(file)));
-            try buffer.appendSlice(allocator, if ((bitboard & squareBb(square)) != 0) "| X " else "|   ");
-        }
-
-        const label = try allocator.print("| {d}\n+---+---+---+---+---+---+---+---+\n", .{rank + 1});
-        defer allocator.free(label);
-        try buffer.appendSlice(allocator, label);
-
-        if (rank == 0) {
-            break;
-        }
-    }
-
-    try buffer.appendSlice(allocator, "  a   b   c   d   e   f   g   h\n");
-    return try buffer.toOwnedSlice(allocator);
-}
-
 const file_a_bb: u64 = 0x0101010101010101;
 const file_h_bb: u64 = file_a_bb << 7;
 const rank_1_bb: u64 = 0xff;
 const rank_8_bb: u64 = rank_1_bb << (8 * 7);
-
-const north: i8 = 8;
-const east: i8 = 1;
-const south: i8 = -north;
-const west: i8 = -east;
-const north_east: i8 = north + east;
-const south_east: i8 = south + east;
-const south_west: i8 = south + west;
-const north_west: i8 = north + west;
 
 const piece_types = [_]PieceType{ PieceType.bishop, PieceType.rook };
 

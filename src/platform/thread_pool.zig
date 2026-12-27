@@ -15,7 +15,6 @@
 // without the engine graph; the engine passes the real builder.
 
 const std = @import("std");
-const builtin = @import("builtin");
 const SearchThread = @import("search_thread").SearchThread;
 const worker_layout = @import("worker_layout");
 const runtime_hooks = @import("runtime_hooks");

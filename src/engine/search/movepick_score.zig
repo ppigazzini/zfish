@@ -21,14 +21,12 @@ const PieceToHistoryRow = movepick_history.PieceToHistoryRow;
 const PawnHistoryRow = movepick_history.PawnHistoryRow;
 const ContHistSlot = movepick_history.ContHistSlot;
 const pawnHistoryBlock = movepick_history.pawnHistoryBlock;
-const pawnHistoryRead = movepick_history.pawnHistoryRead;
 const continuationHistoryRead = movepick_history.continuationHistoryRead;
 const historyElemIndex = movepick_history.historyElemIndex;
 const pawnHistoryReadAt = movepick_history.pawnHistoryReadAt;
 const continuationHistoryReadAt = movepick_history.continuationHistoryReadAt;
 
 const seeGe = @import("legality").seeGe;
-const bitboard = @import("bitboard");
 const position_types = @import("position_types");
 const Position = position_types.Position;
 const movegen = @import("movegen");
@@ -37,10 +35,6 @@ const captures: u8 = 0;
 const quiets: u8 = 1;
 const evasions: u8 = 2;
 
-const file_a_bb: u64 = 0x0101010101010101;
-const file_h_bb: u64 = file_a_bb << 7;
-
-const no_piece_type: u8 = 0;
 const pawn: u8 = 1;
 const knight: u8 = 2;
 const bishop: u8 = 3;
@@ -49,42 +43,9 @@ const queen: u8 = 5;
 const king: u8 = 6;
 const all_pieces = board_core.all_pieces;
 
-const main_tt: i32 = 0;
-const capture_init: i32 = 1;
-const good_capture: i32 = 2;
-const quiet_init: i32 = 3;
-const good_quiet: i32 = 4;
-const bad_capture: i32 = 5;
-const bad_quiet: i32 = 6;
-
-const evasion_tt: i32 = 7;
-const evasion_init: i32 = 8;
-const evasion: i32 = 9;
-
-const probcut_tt: i32 = 10;
-const probcut_init: i32 = 11;
-const probcut: i32 = 12;
-
-const qsearch_tt: i32 = 13;
-const qcapture_init: i32 = 14;
-const qcapture: i32 = 15;
-
 const max_moves: usize = 256;
-const good_quiet_threshold: i32 = -14000;
-const min_sort_limit: i32 = std.math.minInt(i32);
 const low_ply_history_size: i32 = 5;
-const low_ply_history_entries: usize = 5;
-const piece_nb: usize = 16;
-const square_nb: usize = 64;
-const piece_type_nb: usize = 8;
 
-const north_east: i8 = 9;
-const north_west: i8 = 7;
-const south_east: i8 = -7;
-const south_west: i8 = -9;
-
-const normal_move: u16 = 0;
-const promotion_move: u16 = 1 << 14;
 const en_passant_move: u16 = 2 << 14;
 const castling_move: u16 = 3 << 14;
 

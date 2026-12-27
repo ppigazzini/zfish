@@ -15,7 +15,6 @@ const board_core = @import("board_core");
 const zobrist = @import("zobrist");
 const state_setup = @import("state_setup");
 const legality = @import("legality");
-const move_do_threats = @import("move_do_threats.zig");
 /// The board-mutation primitives (put/remove/move/swap, with and without the dirty-threat
 /// recording) live in their own leaf; this file is the move logic built on top of them.
 const move_do_pieces = @import("move_do_pieces.zig");
@@ -37,7 +36,6 @@ const DirtyPiece = position_types.DirtyPiece;
 const DirtyThreats = position_types.DirtyThreats;
 
 const sq_none_u8 = board_core.sq_none;
-const max_u64: u64 = 0xFFFFFFFFFFFFFFFF;
 
 const pawn_pt = board_core.pawn_pt;
 const knight_pt = board_core.knight_pt;

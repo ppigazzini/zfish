@@ -12,8 +12,6 @@
 const std = @import("std");
 const worker_layout = @import("worker_layout");
 const tt = @import("tt");
-const movepick = @import("movepick");
-const search = @import("search");
 const worker_histories = @import("worker_histories");
 const position_types = @import("position_types");
 const search_types = @import("search_types");
@@ -21,15 +19,10 @@ const search_ctx = @import("search_ctx");
 const search_id = @import("search_id");
 const search_acc = @import("search_acc");
 const search_setup = @import("search_setup");
-const board_core = @import("board_core");
 const legality = @import("legality");
-const zobrist = @import("zobrist");
 const repetition = @import("repetition");
-const state_setup = @import("state_setup");
-const move_do = @import("move_do");
 const shared_history = @import("shared_history");
 const search_common = @import("search_common");
-const captVal = search_common.captVal;
 const captEntry = search_common.captEntry;
 const history_mod = @import("history");
 /// History-update functions live in the history leaf; aliased for the
@@ -81,7 +74,6 @@ pub const clearSharedHistory = shared_history.clearSharedHistory;
 pub const WorkerShare = shared_history.WorkerShare;
 pub const constructSharedHistories = shared_history.constructSharedHistories;
 pub const deinitSharedHistories = shared_history.deinitSharedHistories;
-pub const verifySharedHistories = shared_history.verifySharedHistories;
 
 // Address update_quiet_histories through the Worker + SharedHistories mirrors:
 // the caller passes only the Worker and Position pointers and the move, and Zig
@@ -299,8 +291,6 @@ const search_qsearch = @import("search_qsearch.zig");
 pub const isShuffling = search_qsearch.isShuffling;
 const adjustKey50 = search_qsearch.adjustKey50;
 
-// Find captVal / captEntry in the search_common leaf.
-
 // ==================== iterative_deepening() ====================
 // Keep multi-thread correct via the UCI pv() sink and the cross-thread bestMoveChanges collection (sum + reset,
 // returned as a double). Handle the skill-off path
@@ -308,10 +298,6 @@ const adjustKey50 = search_qsearch.adjustKey50;
 
 // Alias the ID-loop root-move / skill / mate helpers (they now live in the search_id leaf);
 // iterativeDeepening drives them through these aliases.
-
-/// Alias the main alpha-beta search back for the iterative-deepening driver + entry
-/// glue; it lives in the search_main leaf now.
-const search_main = @import("search_main.zig");
 
 // Compute the three quiet-history entries for `move` from the table bases and
 // apply the shared quiet-history update. mainHistory is [2][65536], lowPlyHistory

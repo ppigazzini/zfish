@@ -107,11 +107,6 @@ pub const Condition = struct {
         mutex.lock();
     }
 
-    pub fn signal(cv: *Condition) void {
-        _ = cv.seq.fetchAdd(1, .monotonic);
-        futexWakeOne(&cv.seq);
-    }
-
     pub fn broadcast(cv: *Condition) void {
         _ = cv.seq.fetchAdd(1, .monotonic);
         futexWakeAll(&cv.seq);

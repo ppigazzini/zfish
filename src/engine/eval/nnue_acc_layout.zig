@@ -381,12 +381,6 @@ pub fn psqRequiresRefresh(bytes: [*]const u8, index: usize, perspective: u8, blo
     }, perspective, blockBefore(bytes, index, perspective), block);
 }
 
-pub fn threatRequiresRefresh(bytes: [*]const u8, index: usize, perspective: u8) bool {
-    const offset = stateOffset(threat_feature, index) + threat_refresh_diff_offset;
-    return perspective == bytes[offset] and
-        (((@as(i8, @bitCast(bytes[offset + 2])) & 0b100) != (@as(i8, @bitCast(bytes[offset + 1])) & 0b100)));
-}
-
 pub fn kingPiece(perspective: u8) u8 {
     return king_piece + 8 * perspective;
 }

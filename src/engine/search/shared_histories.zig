@@ -8,8 +8,7 @@
 //   pawn element count  = threadCount * PAWN_HISTORY_BASE_SIZE
 // and the two index masks are (count - 1) (counts are powers of two, used as `key &
 // mask`). Hold the COUNT logic only here — pure usize math, no allocation — so
-// it unit-tests in `zig build test` and is shared by the construction
-// (board/position.zig constructSharedHistories) and the verifySizes check below.
+// it unit-tests in `zig build test`. The construction (shared_history.zig) is its user.
 //
 // Validate the element BYTE sizes (@sizeOf([2]CorrectionBundle), the 1024-int16 pawn page)
 // independently: the search reads these histories through
@@ -38,22 +37,6 @@ pub fn sharedHistoriesSizes(thread_count: usize) Sizes {
     };
 }
 
-/// Check whether a constructed SharedHistories' four size fields (corr_size,
-/// pawn_size, and the two masks) match the expected counts for `thread_count`.
-pub fn verifySizes(
-    corr_size: usize,
-    pawn_size: usize,
-    size_minus1: usize,
-    pawn_hist_size_minus1: usize,
-    thread_count: usize,
-) bool {
-    const s = sharedHistoriesSizes(thread_count);
-    return corr_size == s.corr and
-        pawn_size == s.pawn and
-        size_minus1 == s.corr - 1 and
-        pawn_hist_size_minus1 == s.pawn - 1;
-}
-
 // ---- tests ------------------------------------------------------------------
 
 const testing = std.testing;
@@ -62,16 +45,4 @@ test "sharedHistoriesSizes scales each array by its base size" {
     try testing.expectEqual(Sizes{ .corr = 65536, .pawn = 8192 }, sharedHistoriesSizes(1));
     try testing.expectEqual(Sizes{ .corr = 131072, .pawn = 16384 }, sharedHistoriesSizes(2));
     try testing.expectEqual(Sizes{ .corr = 262144, .pawn = 32768 }, sharedHistoriesSizes(4));
-}
-
-test "verifySizes matches a correctly-sized node and rejects any perturbation" {
-    const s = sharedHistoriesSizes(2);
-    try testing.expect(verifySizes(s.corr, s.pawn, s.corr - 1, s.pawn - 1, 2));
-    // reject a wrong thread_count
-    try testing.expect(!verifySizes(s.corr, s.pawn, s.corr - 1, s.pawn - 1, 1));
-    // reject any single field off
-    try testing.expect(!verifySizes(s.corr + 1, s.pawn, s.corr - 1, s.pawn - 1, 2));
-    try testing.expect(!verifySizes(s.corr, s.pawn - 1, s.corr - 1, s.pawn - 1, 2));
-    try testing.expect(!verifySizes(s.corr, s.pawn, s.corr, s.pawn - 1, 2)); // reject a bad mask
-    try testing.expect(!verifySizes(s.corr, s.pawn, s.corr - 1, s.pawn, 2)); // reject a bad mask
 }

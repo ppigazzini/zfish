@@ -20,53 +20,6 @@ const south_east: i8 = -7;
 const south_west: i8 = -9;
 const north_west: i8 = 7;
 
-pub fn betweenSquares(from: usize, to: usize) u64 {
-    var result = squareBb(to);
-    if (from == to) {
-        return result;
-    }
-
-    const step = lineStep(from, to) orelse return result;
-    var current = from;
-    while (true) {
-        const destination = safeDestination(current, step);
-        if (destination == 0) {
-            return result;
-        }
-
-        result |= destination;
-        current = lsb(destination);
-        if (current == to) {
-            return result;
-        }
-    }
-}
-
-pub fn lineStep(from: usize, to: usize) ?i8 {
-    const from_file = fileOf(from);
-    const to_file = fileOf(to);
-    const from_rank = rankOf(from);
-    const to_rank = rankOf(to);
-
-    if (from_file == to_file) {
-        return if (to_rank > from_rank) north else south;
-    }
-
-    if (from_rank == to_rank) {
-        return if (to_file > from_file) east else west;
-    }
-
-    if (absDiff(from_file, to_file) != absDiff(from_rank, to_rank)) {
-        return null;
-    }
-
-    if (to_rank > from_rank) {
-        return if (to_file > from_file) north_east else north_west;
-    }
-
-    return if (to_file > from_file) south_east else south_west;
-}
-
 pub fn knightAttacks(square: usize) u64 {
     var result: u64 = 0;
     const file: i32 = @intCast(fileOf(square));

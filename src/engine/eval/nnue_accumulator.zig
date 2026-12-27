@@ -1,6 +1,4 @@
 const std = @import("std");
-const builtin = @import("builtin");
-const position_snapshot = @import("position_snapshot");
 const position_types = @import("position_types");
 /// Type the dirty-piece / dirty-threats slots that stackPush hands to doMove as the
 /// board's typed records (position_types); the accumulator's local HalfDiff /
@@ -12,14 +10,6 @@ const DirtyThreats = position_types.DirtyThreats;
 /// whose registration boundary is the sole remaining erasure. The concrete
 /// *const Position coerces to the hook's *const anyopaque at that one call.
 const Position = position_types.Position;
-/// Call the pure-Zig feature-index helpers directly rather than across a C-ABI
-/// boundary. Passing a small `extern struct` BY VALUE
-/// across is mis-marshaled by Zig 0.16 on aarch64 (the 4-byte
-/// HalfThreatParams / 7-byte HalfDiff arrive scrambled), which silently corrupted
-/// the psq feature indices off-x86 (the bench diverged from the anchor). A direct
-/// Zig call has no C-ABI marshaling, so it is correct on every target and bit-
-/// identical on x86.
-const nnue_feature = @import("nnue_feature");
 
 /// Alias the FeatureTransformer weight-blob layout + accessors from the nnue_ft leaf
 /// for the refresh/apply-delta core.
@@ -38,7 +28,6 @@ pub const RefreshCache = nnue_refresh_cache.RefreshCache;
 pub const clearRefreshCache = nnue_refresh_cache.clearRefreshCache;
 pub const refresh_table_bytes = nnue_refresh_cache.table_bytes;
 const cacheEntry = nnue_refresh_cache.cacheEntry;
-const cacheEntryAccumulationConst = nnue_refresh_cache.cacheEntryAccumulationConst;
 const cacheEntryAccumulationMut = nnue_refresh_cache.cacheEntryAccumulationMut;
 const cacheEntryPiecesMut = nnue_refresh_cache.cacheEntryPiecesMut;
 
@@ -105,7 +94,6 @@ const psqDiff = layout.psqDiff;
 const threatDiff = layout.threatDiff;
 const zeroDiff = layout.zeroDiff;
 const psqRequiresRefresh = layout.psqRequiresRefresh;
-const threatRequiresRefresh = layout.threatRequiresRefresh;
 const kingPiece = layout.kingPiece;
 
 /// Alias the refresh/incremental update algorithm from the nnue_acc_update leaf; the
@@ -137,10 +125,6 @@ pub fn evaluate(
 
 pub fn stackLatestPsq(stack: *const AccumulatorStack) [*]const u8 {
     return stateBytesConst(psq_feature, stackSize(stack) - 1, stack);
-}
-
-pub fn stackLatestThreat(stack: *const AccumulatorStack) [*]const u8 {
-    return stateBytesConst(threat_feature, stackSize(stack) - 1, stack);
 }
 
 /// Alias the transform's non-zero-chunk record from the nnue_nnz leaf (this function is its

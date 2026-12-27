@@ -12,8 +12,6 @@
 //! there. The probe refuses instead, which is the answer it already gives for a table it
 //! cannot read.
 
-const std = @import("std");
-
 const registry = @import("registry.zig");
 const probe = @import("probe.zig");
 const decode = @import("decode.zig");
@@ -26,8 +24,6 @@ const Position = position.Position;
 const TBTable = registry.TBTable;
 const PairsData = probe.PairsData;
 
-const white = board_core.color_white;
-const black = board_core.color_black;
 const pawn_pt = board_core.pawn_pt;
 
 /// Define SF ProbeState: FAIL=0, OK=1, ZEROING_BEST_MOVE=2, CHANGE_STM=-1.

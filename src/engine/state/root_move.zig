@@ -9,7 +9,6 @@ pub const max_ply = 246; // MAX_PLY
 pub const value_infinite = 32001; // VALUE_INFINITE
 
 pub const Move = u16; // raw Move word
-pub const move_none: Move = 0;
 
 /// Bound the FIXED carrier. A node's PV is its own move plus the child's, so a search stopping
 /// at `max_ply` cannot build a longer one. The root list reserves against this name too
@@ -229,9 +228,6 @@ pub const RootMove = extern struct {
     pub fn isExactLoss(self: *const RootMove, is_loss: bool) bool {
         return self.score != -value_infinite and is_loss and !self.isInexact();
     }
-    pub fn eqMove(self: *const RootMove, m: Move) bool {
-        return self.pv.at(0) == m;
-    }
     /// Sort descending by score, then previousScore.
     pub fn lessThan(_: void, a: RootMove, b: RootMove) bool {
         return if (b.score != a.score) b.score < a.score else b.previous_score < a.previous_score;
@@ -267,7 +263,6 @@ test "RootMove(Move) seeds the pv and defaults" {
     try testing.expectEqual(@as(usize, 1), rm.pv.length);
     try testing.expectEqual(@as(Move, 0x1234), rm.pv.at(0));
     try testing.expectEqual(@as(i32, -value_infinite), rm.score);
-    try testing.expect(rm.eqMove(0x1234));
     try testing.expect(!rm.isInexact());
 }
 

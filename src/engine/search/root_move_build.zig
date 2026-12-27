@@ -21,10 +21,7 @@ const PendingStateStorage = state_list.PendingStateStorage;
 
 const value_draw: i32 = 0;
 const value_mate: i32 = 32000;
-const value_none: i32 = 32002;
 const value_infinite: i32 = 32001;
-const value_tb_win_in_max_ply: i32 = 31507;
-const value_tb_loss_in_max_ply: i32 = -31507;
 const max_ply: i32 = 246;
 /// Upstream's VALUE_TB, the score a proven tablebase win carries (bd7666cf4 names it in the probe).
 const value_tb: i32 = value_mate - max_ply - 1;

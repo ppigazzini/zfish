@@ -1,11 +1,8 @@
 const std = @import("std");
-const builtin = @import("builtin");
 
-const benchmark_port = @import("benchmark");
 const misc_port = @import("misc");
 const engine_mod = @import("engine");
 const option_port = @import("option");
-const uci_wdl = @import("uci_wdl");
 const uci_output = @import("uci_output");
 const engine_object = @import("engine_object");
 /// Keep the bench / benchmark command runners in their own leaf (uci passes it a

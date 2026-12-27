@@ -5,7 +5,6 @@
 // Bench-verified bit-exact (node signature 2497913 on every arch).
 
 const std = @import("std");
-const builtin = @import("builtin");
 const position_types = @import("position_types");
 const nnue_accumulator_port = @import("nnue_accumulator");
 const weight_storage = @import("nnue_weight_storage.zig");
@@ -30,8 +29,6 @@ const Position = position_types.Position;
 const layer_stacks = @import("nnue_dimensions").layer_stacks;
 const cache_line_size: usize = 64;
 const transformed_feature_bytes: usize = 1024;
-const square_count: usize = 64;
-const no_piece: u8 = 0;
 const pawn_piece_type: usize = 1;
 const queen_piece_type: usize = 5;
 const king_piece_type: usize = 6;

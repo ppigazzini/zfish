@@ -372,41 +372,6 @@ pub fn probeTable(
     return probe(&clusters[firstEntryIndex(key, cluster_count)], key, generation, depth_none);
 }
 
-/// Hold the TranspositionTable handle: a 24-byte object holding a TtCluster* table, the
-/// cluster count and the 8-bit generation. The heavy logic lives in the functions above;
-/// serve as the owning object the Engine graph holds, delegating to them.
-pub const TranspositionTable = struct {
-    table: ?[*]TtCluster = null,
-    cluster_count: usize = 0,
-    generation8: u8 = 0,
-
-    pub fn newSearch(self: *TranspositionTable) void {
-        self.generation8 = generationNext(self.generation8);
-    }
-    pub fn generation(self: *const TranspositionTable) u8 {
-        return self.generation8;
-    }
-    pub fn firstEntry(self: *const TranspositionTable, key: u64) usize {
-        return firstEntryIndex(key, self.cluster_count);
-    }
-    pub fn hashfullPermille(self: *const TranspositionTable, max_age: i32) i32 {
-        return hashfull(self.table.?, self.cluster_count, self.generation8, max_age);
-    }
-};
-
-comptime {
-    // TranspositionTable handle
-}
-
-test "TranspositionTable handle: layout and generation cycling" {
-    try std.testing.expectEqual(@as(usize, 24), @sizeOf(TranspositionTable));
-    var tt = TranspositionTable{ .cluster_count = 1000, .generation8 = 0 };
-    try std.testing.expectEqual(@as(usize, 0), tt.firstEntry(0));
-    const g0 = tt.generation();
-    tt.newSearch();
-    try std.testing.expect(tt.generation() != g0); // advance the generation by GENERATION_DELTA
-}
-
 test "tt: the probe matches the first of three 21-bit tags, and a store rewrites only its own" {
     var cluster: TtCluster = std.mem.zeroes(TtCluster);
     const key_a: u64 = 0xABCD_EF01_2345_6789;

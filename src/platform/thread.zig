@@ -7,7 +7,6 @@ const search_driver = @import("search_driver");
 const search_types = @import("search_types");
 const uci_move = @import("uci_move");
 const movegen_port = @import("movegen");
-const tablebase = @import("tablebase");
 const state_list = @import("state_list");
 const PendingStateStorage = state_list.PendingStateStorage;
 const numa = @import("numa");
@@ -133,8 +132,6 @@ fn freeWorkerRootMoves(worker: *worker_layout.WorkerLayout) void {
     worker.root_moves = &[_]search_types.RootMove{};
 }
 const ThreadCallback = *const fn (?*anyopaque) void;
-
-const NumaNodeCallback = *const fn (?*anyopaque) void;
 
 fn applyRootSetup(context_ptr: ?*anyopaque) void {
     const context: *const RootSetupContext = @ptrCast(@alignCast(context_ptr.?));
@@ -390,14 +387,6 @@ pub fn clear(pool: *worker_layout.ThreadPool) void {
     }
 
     if (pool.mainManager()) |m| m.clear();
-}
-
-pub fn nodesSearched(pool: *worker_layout.ThreadPool) u64 {
-    return worker_layout.poolNodesSearched(pool);
-}
-
-pub fn tbHits(pool: *worker_layout.ThreadPool) u64 {
-    return worker_layout.poolTbHits(pool);
 }
 
 pub fn startSearching(pool: *worker_layout.ThreadPool) void {

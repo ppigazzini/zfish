@@ -15,11 +15,6 @@ const worker_layout = @import("worker_layout");
 
 const thread_off = worker_layout.thread_off;
 
-fn readUsize(base: [*]const u8, offset: usize) usize {
-    const p: *const usize = @ptrCast(@alignCast(base + offset));
-    return p.*;
-}
-
 fn fail(comptime msg: []const u8) noreturn {
     std.debug.print("thread-graph construction: {s}\n", .{msg});
     @panic("ThreadPool/Thread construction model mismatch");

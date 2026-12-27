@@ -14,7 +14,6 @@
 // and could interleave a line with its newline.
 
 const std = @import("std");
-const builtin = @import("builtin");
 
 /// Share one blocking std.Io handle across every write. Concurrent blocking writes through one
 /// shared handle are safe (each is just a write syscall); the mutex below is what keeps

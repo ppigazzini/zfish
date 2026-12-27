@@ -27,12 +27,6 @@ pub const DirtyThreatRaw = struct {
     data: u32,
 };
 
-pub const FullDiff = struct {
-    us: u8,
-    prev_ksq: u8,
-    ksq: u8,
-};
-
 pub const HalfThreatParams = struct {
     perspective: u8,
     square: u8,
@@ -236,10 +230,6 @@ pub fn fullAppendActive(
             }
         }
     }
-}
-
-pub fn fullRequiresRefresh(diff: FullDiff, perspective: u8) bool {
-    return perspective == diff.us and (((@as(i8, @bitCast(diff.ksq)) & 0b100) != (@as(i8, @bitCast(diff.prev_ksq)) & 0b100)));
 }
 
 /// Emit one colour's pawn threats in ONE direction. Only the two diagonal attacks exist now: the

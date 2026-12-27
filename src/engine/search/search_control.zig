@@ -10,7 +10,6 @@
 //   * inLastIterPv  -- follow-PV test against lastIterationPV
 // Pure aside from the atomics and the injected clock.
 
-const std = @import("std");
 const time_source = @import("time_source");
 const search_ctx = @import("search_ctx");
 const search_types = @import("search_types");

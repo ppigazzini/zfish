@@ -8,7 +8,6 @@
 // position.zig re-exports them so its callers and the fill_snapshot hook resolve
 // through the position surface unchanged.
 
-const std = @import("std");
 const board_core = @import("board_core");
 const position_types = @import("position_types");
 const position_snapshot = @import("position_snapshot");

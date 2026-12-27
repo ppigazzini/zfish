@@ -102,11 +102,6 @@ pub const OptionsModel = struct {
         return self.findIndex(name);
     }
 
-    pub fn kindByIndex(self: *const OptionsModel, idx: usize) ?OptionKind {
-        if (idx < self.entries.items.len) return self.entries.items[idx].kind;
-        return null;
-    }
-
     pub fn count(self: *const OptionsModel) usize {
         return self.entries.items.len;
     }
@@ -123,12 +118,6 @@ pub const OptionsModel = struct {
     pub fn getInt(self: *const OptionsModel, name: []const u8) i32 {
         if (self.findIndex(name)) |i| return self.intByIndex(i);
         return 0;
-    }
-
-    /// Serve index-keyed reads, for callers that carry a registration index rather than
-    /// a name.
-    pub fn hasIndex(self: *const OptionsModel, idx: usize) bool {
-        return idx < self.entries.items.len;
     }
 
     pub fn currentByIndex(self: *const OptionsModel, idx: usize) []const u8 {
@@ -235,9 +224,8 @@ pub const callback_clear_hash: u8 = 5;
 pub const callback_syzygy_path: u8 = 6;
 pub const callback_eval_file: u8 = 7;
 
-/// Map the on-change callback kind for an option, keyed by its (canonical) name — the same
-/// mapping registerStandardOptions uses. The runtime registration path (addOption) does not
-/// carry the kind, so derive it here;
+/// Map the on-change callback kind for an option, keyed by its (canonical) name. The
+/// registration path (addOption) does not carry the kind, so derive it here;
 /// otherwise every option registers with callback_none and setoption never fires the engine
 /// callbacks (resize threads / TT / reload net / numa), i.e. options take no effect.
 pub fn callbackKindForName(name: []const u8) u8 {
@@ -249,43 +237,6 @@ pub fn callbackKindForName(name: []const u8) u8 {
     if (nameEquals(name, "SyzygyPath")) return callback_syzygy_path;
     if (nameEquals(name, "EvalFile")) return callback_eval_file;
     return callback_none;
-}
-
-pub const StandardOptionParams = struct {
-    max_threads: i32,
-    max_hash_mb: i32,
-    skill_lowest_elo: i32,
-    skill_highest_elo: i32,
-    eval_file: []const u8,
-};
-
-/// Register the standard UCI option set into a fresh model, in the same order
-/// and with the same defaults, bounds, and callback kinds as engine.zig initBody.
-/// Take the machine-dependent Threads/Hash maxima and the eval-file name from
-/// the caller, so this set stays in lockstep with engine.zig initBody.
-pub fn registerStandardOptions(model: *OptionsModel, params: StandardOptionParams) !void {
-    var elo_buf: [16]u8 = undefined;
-    const elo_default = std.mem.print(&elo_buf, "{d}", .{params.skill_lowest_elo}) catch unreachable;
-
-    _ = try model.add("Debug Log File", .string, "", 0, 0, callback_debug_log_file);
-    _ = try model.add("NumaPolicy", .string, "auto", 0, 0, callback_numa_policy);
-    _ = try model.add("Threads", .spin, "1", 1, params.max_threads, callback_threads);
-    _ = try model.add("Hash", .spin, "16", 1, params.max_hash_mb, callback_hash);
-    _ = try model.add("Clear Hash", .button, "", 0, 0, callback_clear_hash);
-    _ = try model.add("Ponder", .check, "false", 0, 0, callback_none);
-    _ = try model.add("MultiPV", .spin, "1", 1, 256, callback_none);
-    _ = try model.add("Skill Level", .spin, "20", 0, 20, callback_none);
-    _ = try model.add("Move Overhead", .spin, "10", 0, 5000, callback_none);
-    _ = try model.add("nodestime", .spin, "0", 0, 10000, callback_none);
-    _ = try model.add("UCI_Chess960", .check, "false", 0, 0, callback_none);
-    _ = try model.add("UCI_LimitStrength", .check, "false", 0, 0, callback_none);
-    _ = try model.add("UCI_Elo", .spin, elo_default, params.skill_lowest_elo, params.skill_highest_elo, callback_none);
-    _ = try model.add("UCI_ShowWDL", .check, "false", 0, 0, callback_none);
-    _ = try model.add("SyzygyPath", .string, "", 0, 0, callback_syzygy_path);
-    _ = try model.add("SyzygyProbeDepth", .spin, "1", 1, 100, callback_none);
-    _ = try model.add("Syzygy50MoveRule", .check, "true", 0, 0, callback_none);
-    _ = try model.add("SyzygyProbeLimit", .spin, "7", 0, 7, callback_none);
-    _ = try model.add("EvalFile", .string, params.eval_file, 0, 0, callback_eval_file);
 }
 
 test "options model stores defaults and reads typed values" {
@@ -330,51 +281,11 @@ test "options model validates and applies setValue" {
     try std.testing.expect(!missing.found);
 }
 
-test "standard option set matches engine init" {
-    var model: OptionsModel = .init(std.testing.allocator);
-    defer model.deinit();
-    try registerStandardOptions(&model, .{
-        .max_threads = 1024,
-        .max_hash_mb = 33554432,
-        .skill_lowest_elo = 1320,
-        .skill_highest_elo = 3190,
-        .eval_file = "nn-f12a5c2e781c.nnue",
-    });
-
-    try std.testing.expectEqual(@as(usize, 19), model.count());
-    try std.testing.expectEqual(@as(i32, 1), model.getInt("Threads"));
-    try std.testing.expectEqual(@as(i32, 16), model.getInt("Hash"));
-    try std.testing.expectEqual(@as(i32, 1), model.getInt("MultiPV"));
-    try std.testing.expectEqual(@as(i32, 20), model.getInt("Skill Level"));
-    try std.testing.expectEqual(@as(i32, 1320), model.getInt("UCI_Elo"));
-    try std.testing.expectEqual(@as(i32, 0), model.getInt("Ponder"));
-    try std.testing.expectEqual(@as(i32, 1), model.getInt("Syzygy50MoveRule"));
-    try std.testing.expectEqualStrings("nn-f12a5c2e781c.nnue", model.getString("EvalFile"));
-    try std.testing.expectEqualStrings("auto", model.getString("NumaPolicy"));
-
-    // Verify the callback wiring survives registration.
-    const threads_change = try model.setValue("Threads", "4");
-    try std.testing.expectEqual(callback_threads, threads_change.callback_kind);
-    const hash_change = try model.setValue("Hash", "256");
-    try std.testing.expectEqual(callback_hash, hash_change.callback_kind);
-
-    // Check the listing leads with Debug Log File and ends with EvalFile.
-    const listing = try model.renderAlloc();
-    defer std.testing.allocator.free(listing);
-    try std.testing.expect(std.mem.startsWith(u8, listing, "\noption name Debug Log File type string default <empty>"));
-    try std.testing.expect(std.mem.find(u8, listing, "\noption name Threads type spin default 1 min 1 max 1024") != null);
-    try std.testing.expect(std.mem.endsWith(u8, listing, "\noption name EvalFile type string default nn-f12a5c2e781c.nnue"));
-}
-
 test "options model index-keyed reads track current values" {
     var model: OptionsModel = .init(std.testing.allocator);
     defer model.deinit();
     const threads_idx = try model.add("Threads", .spin, "1", 1, 1024, 3);
     const eval_idx = try model.add("EvalFile", .string, "nn-x.nnue", 0, 0, 7);
-
-    try std.testing.expect(model.hasIndex(threads_idx));
-    try std.testing.expect(model.hasIndex(eval_idx));
-    try std.testing.expect(!model.hasIndex(2));
 
     try std.testing.expectEqual(@as(i32, 1), model.intByIndex(threads_idx));
     try std.testing.expectEqualStrings("nn-x.nnue", model.currentByIndex(eval_idx));

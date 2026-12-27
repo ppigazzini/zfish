@@ -1,13 +1,10 @@
 const std = @import("std");
 const worker_layout = @import("worker_layout");
 const bitboard = @import("bitboard");
-const movegen = @import("movegen");
-const search = @import("search");
 
 /// Provide the large-page allocator used by the SharedHistories construction
 /// (aligned large-page allocation over aligned_large_pages_alloc/free).
 const position_snapshot_port = @import("position_snapshot");
-const score_port = @import("score");
 
 /// Re-export the board primitives (piece/color/file/move-type consts, move-word decoders, the
 /// pure square helpers) that live in the board_core leaf, so the
@@ -85,11 +82,6 @@ const hist_pieceto = worker_histories.hist_pieceto;
 // Treat the Worker's WorkerHistories sub-block as the typed WorkerLayout.histories field now,
 // so this is just its address -- no reinterpret.
 
-const white_oo: u8 = 1;
-const white_ooo: u8 = 2;
-const black_oo: u8 = 4;
-const black_ooo: u8 = 8;
-const black: u8 = 1;
 const sq_none = board_core.sq_none;
 
 /// Keep StateInfo/Position and their POD scratch members in the position_types leaf
@@ -98,12 +90,10 @@ const sq_none = board_core.sq_none;
 pub const StateInfo = position_types.StateInfo;
 pub const Position = position_types.Position;
 
-/// Re-export the FEN encoding (format/flip/endgame-code synthesis) from the fen leaf module,
-/// so position_port.flipFen/formatFen/buildEndgameFen keep
-/// resolving through the position module's surface.
+/// Re-export the FEN encoding (format/flip) from the fen leaf module, so
+/// position_port.flipFen/formatFen keep resolving through the position module's surface.
 pub const flipFen = fen.flipFen;
 pub const formatFen = fen.formatFen;
-pub const buildEndgameFen = fen.buildEndgameFen;
 
 /// Re-export the move legality / SEE queries from the legality leaf, so
 /// the search call sites keep resolving.
@@ -119,8 +109,6 @@ comptime {
     // root_pos and the engine's side storage reserve for it.
     std.debug.assert(@sizeOf(Position) <= worker_layout.position_size);
 }
-
-const sq_none_u8 = board_core.sq_none;
 
 /// Build the Zobrist + cuckoo tables in initRuntime with an xorshift64* PRNG seeded
 /// with 1070372.

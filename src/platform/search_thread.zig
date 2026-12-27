@@ -16,7 +16,6 @@
 // ThreadPool/Engine construction that attaches a real Worker.
 
 const std = @import("std");
-const builtin = @import("builtin");
 const rt = @import("thread_runtime");
 const worker_layout = @import("worker_layout");
 const runtime_hooks = @import("runtime_hooks");
@@ -31,8 +30,8 @@ pub const SearchThread = struct {
     runtime: ?*rt.ThreadRuntime = null, // @16
     idx: usize = 0, // @24
 
-    /// Allocate + spawn the futex idle-loop runner. Attach the Worker later
-    /// (setWorker) via the ThreadPool construction that builds the Worker block.
+    /// Allocate + spawn the futex idle-loop runner. The ThreadPool construction
+    /// that builds the Worker block attaches it later.
     /// Separate a failed SPAWN from a failed allocation, so the handling boundary can name
     /// which one happened. Upstream ignored pthread_create's return and then waited forever on
     /// a searching flag no thread would clear (3512dea6); Zig's spawn already returns the
@@ -44,10 +43,6 @@ pub const SearchThread = struct {
         runtime.* = rt.ThreadRuntime{};
         runtime.start() catch return error.ThreadSpawnFailed;
         self.* = .{ .worker = null, .runtime = runtime, .idx = idx };
-    }
-
-    pub fn setWorker(self: *SearchThread, worker: ?*anyopaque) void {
-        self.worker = worker;
     }
 
     /// Submit a job to the idle loop and return immediately. Run the job on the thread.
@@ -162,30 +157,4 @@ test "SearchThread spawns, round-trips a job, and joins" {
         thread.waitForSearchFinished();
     }
     try testing.expectEqual(@as(u32, 500), ctx.runs.load(.monotonic));
-}
-
-test "setWorker stores the handle read by offset 8" {
-    // Recall the engine registers worker_destroy at startup; a standalone test does
-    // not, so deinit()'s `worker_destroy.?(worker)` on the mock worker below
-    // would deref a null hook (UB -- silent under ReleaseFast, a panic under
-    // ReleaseSafe). Install a no-op teardown for the mock (it is a stack value, not
-    // a real large-page Worker) and restore the prior hook after.
-    const prev_destroy = runtime_hooks.worker_destroy;
-    runtime_hooks.worker_destroy = struct {
-        fn noop(_: *anyopaque) void {}
-    }.noop;
-    defer runtime_hooks.worker_destroy = prev_destroy;
-
-    var thread: SearchThread = .{};
-    try thread.spawn(testing.allocator, 3);
-    defer thread.deinit(testing.allocator);
-
-    var dummy_worker: u64 = 0xABCD;
-    thread.setWorker(&dummy_worker);
-
-    // Perform the offset-8 read the rest of the engine does:
-    const base: [*]const u8 = @ptrCast(&thread);
-    const at_8 = @as(*const usize, @ptrCast(@alignCast(base + 8))).*;
-    try testing.expectEqual(@intFromPtr(&dummy_worker), at_8);
-    try testing.expectEqual(@as(usize, 3), thread.idx);
 }

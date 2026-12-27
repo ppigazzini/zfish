@@ -7,7 +7,6 @@
 // board_core + bitboard + movegen + position_types -- no import of position, no
 // cycle. position.zig re-exports all four so the search callers keep resolving.
 
-const std = @import("std");
 const bitboard = @import("bitboard");
 const movegen = @import("movegen");
 const board_core = @import("board_core");

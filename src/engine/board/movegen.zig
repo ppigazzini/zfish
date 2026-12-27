@@ -3,7 +3,6 @@
 // path while it is generated. Nothing downstream filters a list or re-tests a move it was
 // handed.
 
-const std = @import("std");
 const board_core = @import("board_core");
 const bitboard = @import("bitboard");
 const position_types = @import("position_types");

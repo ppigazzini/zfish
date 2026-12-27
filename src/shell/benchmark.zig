@@ -1,5 +1,4 @@
 const std = @import("std");
-const builtin = @import("builtin");
 const c = @import("libc");
 /// Import the bench/benchmark position tables from their own pure-data leaf now.
 const bench_positions = @import("bench_positions.zig");

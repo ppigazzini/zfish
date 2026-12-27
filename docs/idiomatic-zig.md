@@ -1028,8 +1028,7 @@ under clang, and there is nothing here to collect.
 
 **Ask whether the defect is representable here before porting its fix.** A round-toward-zero
 correction exists only where the value is signed. `nnue_inference.pieceCount` returns `usize`,
-so the eval bucket's `(count - 1) / 4` is already a shift — the same reason a typed accessor
-makes a sign-extension in `nnue_hash.hashBytes` unrepresentable. Type the accessor and the
+so the eval bucket's `(count - 1) / 4` is already a shift. Type the accessor and the
 fix has nothing to fix ([type-design.md](type-design.md)).
 
 **Measure it here even when both trees made the same edit.** Taking the three list-walk stages

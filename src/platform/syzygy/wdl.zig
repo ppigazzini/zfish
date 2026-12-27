@@ -18,8 +18,6 @@ const std = @import("std");
 const registry = @import("registry.zig");
 const table_load = @import("table_load.zig");
 const probe = @import("probe.zig");
-const decode = @import("decode.zig");
-const encode = @import("encode.zig");
 const probe_index = @import("probe_index.zig");
 
 const position = @import("position");

@@ -18,7 +18,7 @@ For the zones and the module graph, see [architecture.md](architecture.md).
 | `thread_vote.zig` | the Lazy-SMP vote picking the best thread's move |
 | `memory.zig` | the aligned / huge-page allocator (uninitialized blocks; safe-mode 0xAA poison) |
 | `os_path.zig` | `toWtf8Alloc` — a path the OS handed us, in the WTF-8 the file APIs take |
-| `numa.zig` | the NUMA topology surface (config, node-index assignment, execute-on-node — no CPU affinity is ever applied) |
+| `numa.zig` | the NUMA topology surface (config, node-index assignment — no CPU affinity is ever applied) |
 | `numa/config.zig` | `NumaConfig`: nodes, CPU sets, the system topology, `toString`, thread distribution |
 | `numa/policy.zig` | `parse` — the `NumaPolicy` string reader, over `str_to_size_t`'s rule |
 | `numa/online.zig` | `onlineCpus` — every CPU the system has, affinity ignored: what a `NumaPolicy` string may name |
@@ -142,14 +142,13 @@ headless engine build allocates correctly and loses only the huge pages.
 ## NUMA
 
 `numa.zig` is the topology surface, and it delegates: every function takes the typed
-`*NumaReplicationContext` that owns the `NumaConfig` and asks it. The one surviving
-`*const anyopaque` is `executeOnNode`'s node handle, which it discards.
+`*NumaReplicationContext` that owns the `NumaConfig` and asks it.
 `suggestsBindingThreads` evaluates the real rule, `configNodeCount` and `contextCpusInNode`
 report the config's node count and per-node CPU count, `distributeThreadsAmongNodes` calls
 `NumaConfig.distributeThreads`, and `contextSetSystem`/`Hardware`/`None` plus `setFromString`
 install a new topology through `setNumaConfig` (which re-notifies replicated objects).
 `setFromString` returns whether the string parsed: an unparseable `NumaPolicy` is refused and
-the previous config stays live, matching upstream. `executeOnNode` runs the callback inline.
+the previous config stays live, matching upstream.
 `contextConfigString` renders the live topology — the config, not the affinity mask, because
 once a `NumaPolicy` string installs a topology the mask no longer describes what the engine
 runs on. It is what the engine reports as `Available processors`.
@@ -180,8 +179,7 @@ reads `/sys/devices/system/node`) would report the true nodes and bind across th
 explicit `NumaPolicy` topology string (`0-23:24-47`) reaches the multi-node distribution
 math here. No thread is ever bound to a CPU: nothing in `src/` calls any of the three
 affinity-setting APIs (the Linux, pthread and Win32 spellings alike — only the *get* form
-appears, in `numa/config.zig`), and `executeOnNode` discards its node argument and runs the
-callback inline. "Binding" here means recording a node index and
+appears, in `numa/config.zig`). "Binding" here means recording a node index and
 sizing the shared histories. The gaps are topology *discovery* and thread *binding*; the
 sizing wiring above is real.
 

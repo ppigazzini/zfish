@@ -40,12 +40,6 @@ pub inline fn rdU32(p: []const u8) u32 {
 pub inline fn rdSym(p: []const u8) Sym {
     return std.mem.readInt(u16, p[0..2], .little);
 }
-inline fn rdU64be(p: []const u8) u64 {
-    return std.mem.readInt(u64, p[0..8], .big);
-}
-inline fn rdU32be(p: []const u8) u32 {
-    return std.mem.readInt(u32, p[0..4], .big);
-}
 
 /// Read a big-endian window at `off` in the compressed data, ZERO-FILLING whatever falls past the
 /// end of it.

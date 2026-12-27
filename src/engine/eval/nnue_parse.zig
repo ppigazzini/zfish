@@ -5,13 +5,9 @@
 //
 //   * the feature-transformer sections -- plain little-endian since SFNNv18, which
 //     removed upstream's LEB128 codec (read/write_leb_128) along with the i16 psq rows;
-//   * permuteBlocks -- the byte-block reorder of permute<> (nnue_feature_
-//     transformer.h). zfish's feature transform writes its int8 output in natural
-//     chunk order (nnue_accumulator.transform), never the arch-specific packus
-//     lane-interleave that upstream's permute<> compensates for, so the FT weights
-//     need NO reorder on ANY tier (the AVX512 build is bit-exact unpermuted).
-//     permuteBlocks is therefore unused by the live parse -- kept for structural
-//     parity and exercised only in tests.
+//     The feature transform writes its int8 output in natural chunk order
+//     (nnue_accumulator.transform), so its weights need none of the reorder that
+//     upstream's permute<> applies for the packus lane interleave;
 //   * weightIndexScrambled -- get_weight_index_scrambled (affine_transform.h),
 //     the SSSE3 weight index permutation the layer parse writes through and the
 //     Zig propagate already reads back. On the AVX2 pair-activation tier
@@ -23,29 +19,6 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const dims = @import("nnue_dimensions");
-
-/// The SSE4.1 packus lane order (which happens to be the identity {0..7}). A test fixture for
-/// permuteBlocks only: the live parse never permutes on any tier (see the header), so no target
-/// swaps this -- it does not gate correctness.
-pub const packus_epi16_order_sse41 = [8]usize{ 0, 1, 2, 3, 4, 5, 6, 7 };
-
-/// Reorder blocks per permute<BlockSize>: `order.len` blocks of `block_size` bytes
-/// within each (block_size * order.len)-byte chunk of `data`.
-pub fn permuteBlocks(data: []u8, block_size: usize, order: []const usize, scratch: []u8) void {
-    const chunk = block_size * order.len;
-    std.debug.assert(data.len % chunk == 0);
-    std.debug.assert(scratch.len >= chunk);
-    var i: usize = 0;
-    while (i < data.len) : (i += chunk) {
-        const values = data[i .. i + chunk];
-        for (order, 0..) |src_block, j| {
-            const dst = scratch[j * block_size .. j * block_size + block_size];
-            const src = values[src_block * block_size .. src_block * block_size + block_size];
-            @memcpy(dst, src);
-        }
-        @memcpy(values, scratch[0..chunk]);
-    }
-}
 
 const avx512_activations = builtin.target.cpu.arch == .x86_64 and
     std.Target.x86.featureSetHas(builtin.target.cpu.features, .avx512f);
@@ -172,27 +145,6 @@ pub fn parseFeatureTransformer(blob: []const u8, dst: []u8) ?usize {
     return pos;
 }
 
-/// List the three written weight regions (offset, byte length), used to compare a parse
-/// against a reference while skipping the alignment padding between them.
-const FtRegion = struct { off: usize, len: usize };
-pub const ft_regions = [_]FtRegion{
-    .{ .off = biases_off, .len = biases_count * 2 },
-    .{ .off = weights_off, .len = psq_weights_count * 1 },
-    .{ .off = threat_weights_off, .len = threat_weights_count * 1 },
-};
-
-/// Parse `blob` into `scratch` and confirm each weight region matches `reference`
-/// (a reference FeatureTransformer memory image). Returns true iff bit-identical.
-pub fn verifyFeatureTransformer(blob: []const u8, reference: []const u8, scratch: []u8) bool {
-    if (reference.len < ft_total_bytes or scratch.len < ft_total_bytes) return false;
-    if (parseFeatureTransformer(blob, scratch) == null) return false;
-    for (ft_regions) |r| {
-        if (!std.mem.eql(u8, scratch[r.off .. r.off + r.len], reference[r.off .. r.off + r.len]))
-            return false;
-    }
-    return true;
-}
-
 // ---- affine layer parse -----------------------------------------------------
 
 /// Parse one affine layer's parameters at the start of `blob`: biases
@@ -221,24 +173,6 @@ pub fn parseLayer(blob: []const u8, biases_dst: []u8, weights_dst: []u8, scrambl
 // ---- tests ------------------------------------------------------------------
 
 const testing = std.testing;
-
-test "permuteBlocks identity leaves data unchanged" {
-    var data: [128]u8 = undefined;
-    for (&data, 0..) |*b, i| b.* = @intCast(i);
-    const orig = data;
-    var scratch: [128]u8 = undefined;
-    permuteBlocks(&data, 16, &packus_epi16_order_sse41, &scratch);
-    try testing.expectEqualSlices(u8, &orig, &data);
-}
-
-test "permuteBlocks reorders blocks per a non-trivial order" {
-    // Use 4 blocks of 2 bytes; order swaps pairs.
-    var data = [_]u8{ 10, 11, 20, 21, 30, 31, 40, 41 };
-    const order = [_]usize{ 2, 3, 0, 1 };
-    var scratch: [8]u8 = undefined;
-    permuteBlocks(&data, 2, &order, &scratch);
-    try testing.expectEqualSlices(u8, &[_]u8{ 30, 31, 40, 41, 10, 11, 20, 21 }, &data);
-}
 
 test "weightIndexScrambled matches the upstream weight-scramble formula" {
     // Model fc_0-like: PaddedInputDimensions=1024, OutputDimensions=32.

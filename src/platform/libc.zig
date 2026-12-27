@@ -19,4 +19,3 @@
 pub extern "c" fn malloc(size: usize) ?*anyopaque;
 pub extern "c" fn free(ptr: ?*anyopaque) void;
 pub extern "c" fn exit(code: i32) noreturn;
-pub const EXIT_FAILURE: i32 = 1;

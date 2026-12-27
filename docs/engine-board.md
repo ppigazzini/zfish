@@ -49,7 +49,7 @@ other leaves, so the board graph is a DAG with `position` at its root.
 | `repetition.zig` | `isDraw`, `isRepetition`, `hasRepeated`, `upcomingRepetition` |
 | **Text** | |
 | `fen_parse.zig` | `setPosition` — FEN → live `Position` |
-| `fen.zig` | `formatFen`, `flipFen`, `buildEndgameFen` — the encode side (pure, no `Position`) |
+| `fen.zig` | `formatFen`, `flipFen` — the encode side (pure, no `Position`) |
 | `uci_move.zig` | UCI move text ↔ raw move word, including the Chess960 castling encoding |
 | **Tests** | |
 | `board_props.zig` | the property tests (perft, round-trips, cross-checks) |
@@ -482,8 +482,7 @@ or an owned error string.
 `fen.zig` is the encode side and takes raw primitives rather than a `Position`, so
 it stays a pure std leaf: `formatFen` renders placement, side, castling (Chess960
 rook files when enabled), en passant, and the counters; `flipFen` mirrors ranks
-and swaps all case, an involution; `buildEndgameFen` synthesizes a board from an
-endgame code such as `KQvK`.
+and swaps all case, an involution.
 
 ## The snapshot hook
 

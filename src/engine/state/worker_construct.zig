@@ -15,7 +15,6 @@
 
 const std = @import("std");
 const worker_layout = @import("worker_layout");
-const position_port = @import("position");
 const search_driver = @import("search_driver");
 const worker_histories = @import("worker_histories");
 const nnue_acc = @import("nnue_accumulator");

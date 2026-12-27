@@ -6,7 +6,6 @@
 // *storage* layer; depend on nothing search-specific -- only the worker/board POD
 // leaves plus the memory and sizing helpers.
 
-const std = @import("std");
 const page_alloc = @import("page_alloc");
 const shared_hist = @import("shared_histories");
 const shared_histories_map = @import("shared_histories_map");
@@ -148,18 +147,6 @@ pub fn deinitSharedHistories(sh: *SharedHistories) void {
 /// Define the engine `sharedHists` member: NumaIndex -> SharedHistories, built with the
 /// large-page-backed construct/free hooks.
 pub const SharedHistoriesMap = shared_histories_map.SharedHistoriesMapOf(SharedHistories);
-
-/// Read a SharedHistories and confirm its four size fields match the sizing for
-/// `thread_count`.
-pub fn verifySharedHistories(shared: *const SharedHistories, thread_count: usize) bool {
-    return shared_hist.verifySizes(
-        shared.corr_size,
-        shared.pawn_size,
-        shared.size_minus1,
-        shared.pawn_hist_size_minus1,
-        thread_count,
-    );
-}
 
 /// Return the pawn_entry(pos) row base: pawnHistory[pawn_key >> 1 & mask] is a [16][64] page.
 /// Upstream reads (stored key ^ stm) >> 1; a stored key has bit 0 clear, so that is the

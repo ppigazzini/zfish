@@ -100,7 +100,7 @@ pub const WorkerLayout = struct {
     // sat between them. align(64) opts each field out of its natural
     // class instead, so the scalar fields above and below this block close the gap. Costs
     // nothing: none of these four is read inside the node recursion (root_pos/root_state are
-    // read once per search via rootPosPtr/rootStatePtr; root_moves and last_iteration_pv are
+    // read once per search; root_moves and last_iteration_pv are
     // root/iteration-boundary only), so their own placement is free to move.
     root_pos: position_types.Position align(64), // the worker's root Position
     root_state: position_types.StateInfo align(64), // its root StateInfo
@@ -323,14 +323,8 @@ pub const Worker = struct {
         // Copy root_state as a typed StateInfo: a struct copy, not a byte memcpy.
         self.layout().root_state = src.*;
     }
-    pub inline fn rootPosPtr(self: Worker) *position_types.Position {
-        return &self.layout().root_pos;
-    }
     pub inline fn rootStatePtr(self: Worker) *position_types.StateInfo {
         return &self.layout().root_state;
-    }
-    pub inline fn rootDepth(self: Worker) i32 {
-        return self.layout().root_depth;
     }
     /// Return &rootMoves[0] as a typed RootMove.
     pub inline fn rootMovesFirst(self: Worker) *RootMove {

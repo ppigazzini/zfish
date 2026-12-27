@@ -20,9 +20,6 @@ inline fn makeSquare(f: usize, r: usize) usize {
 inline fn flipFile(sq: usize) usize {
     return sq ^ 7;
 }
-pub inline fn flipRank(sq: usize) usize {
-    return sq ^ 56;
-}
 /// Compute off_A1H8(sq) = rank - file: <0 below the a1-h8 diagonal, 0 on it, >0 above.
 pub inline fn offA1H8(sq: usize) i32 {
     return @as(i32, @intCast(rankOf(sq))) - @as(i32, @intCast(fileOf(sq)));

@@ -35,7 +35,7 @@ pub inline fn contHistSlice(arr: anytype) []const ContHistSlot {
 
 /// Resolve the pawn-history block for one position: the PIECE_NB consecutive rows at
 /// [(pawn_key >> 1 & mask) * PIECE_NB]. Resolve it ONCE per move list — the key is fixed for
-/// the whole list — and index the block per move with pawnHistoryRead.
+/// the whole list — and index the block per move with pawnHistoryReadAt.
 pub fn pawnHistoryBlock(shared_history: ?*const SharedHistories, pawn_key: u64) ?[*]const PawnHistoryRow {
     const sh = shared_history orelse return null;
     if (sh.pawn_size == 0) return null;
@@ -43,12 +43,6 @@ pub fn pawnHistoryBlock(shared_history: ?*const SharedHistories, pawn_key: u64) 
     const table: [*]const PawnHistoryRow = @ptrCast(sh.pawn_data);
     const index: usize = @intCast((pawn_key >> 1) & sh.pawn_hist_size_minus1);
     return table + index * piece_nb;
-}
-
-pub fn pawnHistoryRead(block: ?[*]const PawnHistoryRow, piece: u8, square: u8) i32 {
-    const rows = block orelse return 0;
-    // Relaxed: the pawn table is shared by every worker and written concurrently by statsUpdate.
-    return @atomicLoad(i16, &rows[@as(usize, piece)][@as(usize, square)].value, .monotonic);
 }
 
 pub fn continuationHistoryRead(page: [*]const PieceToHistoryRow, piece: u8, square: u8) i32 {

@@ -1,11 +1,11 @@
-// Encode FEN: format / flip / endgame-code synthesis.
+// Encode FEN: format / flip.
 //
 // Provide the FEN *output* side of the board, carved out of the 4200-line position.zig
 // god-file. Every entry point takes raw primitives (a 64-byte board image, a
 // side/castling/ep byte, counters) rather than a *Position, so this is a pure
 // std-only leaf with no dependency on the position graph -- it forms no module
-// cycle and position.zig re-exports the three public entry points
-// (flipFen / formatFen / buildEndgameFen).
+// cycle and position.zig re-exports the two public entry points
+// (flipFen / formatFen).
 //
 // Duplicate here (kept intentionally tiny) a few one-line primitives (digitChar,
 // fileOf, rankOf) and the piece/castling constants that also exist in position.zig,
@@ -78,10 +78,6 @@ fn flipFenAlloc(fen: []const u8) ![]u8 {
     return try out.toOwnedSlice(alloc);
 }
 
-pub fn buildEndgameFen(code: []const u8, color: u8) ?[]u8 {
-    return buildEndgameFenAlloc(code, color) catch null;
-}
-
 pub fn formatFen(
     board: *const [64]u8,
     side_to_move: u8,
@@ -108,32 +104,6 @@ pub fn formatFen(
         rule50,
         game_ply,
     ) catch null;
-}
-
-fn buildEndgameFenAlloc(code: []const u8, color: u8) ![]u8 {
-    std.debug.assert(code.len > 0 and code[0] == 'K');
-
-    const second_king = std.mem.findScalarPos(u8, code, 1, 'K').?;
-    // Fall back to the second-king index when 'v' is absent, as upstream's
-    // std::min(code.find('v'), code.find('K', 1)) does (find returns npos, not a panic).
-    const versus = std.mem.findScalar(u8, code, 'v') orelse code.len;
-    const strong_end = @min(second_king, versus);
-
-    const weak_side = code[second_king..];
-    const strong_side = code[0..strong_end];
-
-    var builder: std.ArrayList(u8) = .empty;
-    errdefer builder.deinit(std.heap.c_allocator);
-
-    try builder.appendSlice(std.heap.c_allocator, "8/");
-    try appendSide(&builder, weak_side, color == 0);
-    try builder.append(std.heap.c_allocator, digitChar(@as(u8, @intCast(8 - weak_side.len))));
-    try builder.appendSlice(std.heap.c_allocator, "/8/8/8/8/");
-    try appendSide(&builder, strong_side, color == 1);
-    try builder.append(std.heap.c_allocator, digitChar(@as(u8, @intCast(8 - strong_side.len))));
-    try builder.appendSlice(std.heap.c_allocator, "/8 w - - 0 10");
-
-    return try builder.toOwnedSlice(std.heap.c_allocator);
 }
 
 fn formatFenAlloc(
@@ -223,12 +193,6 @@ fn formatFenAlloc(
     return try builder.toOwnedSlice(std.heap.c_allocator);
 }
 
-fn appendSide(builder: *std.ArrayList(u8), side: []const u8, lower: bool) !void {
-    for (side) |byte| {
-        try builder.append(std.heap.c_allocator, if (lower) std.ascii.toLower(byte) else byte);
-    }
-}
-
 fn appendSquare(builder: *std.ArrayList(u8), square: u8) !void {
     try builder.append(std.heap.c_allocator, 'a' + fileOf(square));
     try builder.append(std.heap.c_allocator, '1' + rankOf(square));
@@ -311,11 +275,4 @@ test "formatFen renders the start position from primitives" {
         "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
         out,
     );
-}
-
-test "buildEndgameFen places both kings and the extra piece" {
-    const code = "KQvK";
-    const out = buildEndgameFen(code, 0).?;
-    defer std.heap.c_allocator.free(out);
-    try testing.expectEqualStrings("8/k7/8/8/8/8/KQ6/8 w - - 0 10", out);
 }

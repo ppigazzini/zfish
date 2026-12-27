@@ -23,13 +23,10 @@ const worker_construct = @import("worker_construct"); // construct the engine-zo
 const engine_object = @import("engine_object"); // hold the engine object container
 const misc_port = @import("misc");
 const state_list_port = @import("state_list"); // hold the `states` member
-const nnue_feature_port = @import("nnue_feature");
 const option_port = @import("option");
 const position_port = @import("position");
 const thread_port = @import("thread");
-const timeman_port = @import("timeman");
 const uci_port = @import("uci");
-const position_snapshot = @import("position_snapshot");
 
 comptime {
     _ = worker_layout;
@@ -228,27 +225,12 @@ fn sharedStateInsertHistory(shared_state: *const anyopaque, numa_config: *const 
     _ = do_bind;
     try engine_port.sharedHistoriesInsert(engine_port.SharedState.fromPtr(shared_state).shared_histories, numa_index, size);
 }
-/// Note that the embedded net is an unconditional 1-byte {0x0} stub; loadNetworkBytes
-/// fails on it and falls back to the on-disk EvalFile (bench validates the file net).
-/// Keep the read-blob fns no-ops: weights are served from storage, so discard the
-/// parse result.
-fn networkLayerReadBlob(network: *anyopaque, bucket: usize, data_ptr: [*]const u8, data_len: usize) usize {
-    _ = network;
-    _ = bucket;
-    _ = data_ptr;
-    _ = data_len;
-    return 0;
-}
 /// Tear down the engine object. Free the states slot, join+free the threads + null the
 /// pool's threads vector, then free the heap members.
 fn uciEngineDestructAt(storage: *anyopaque) void {
     releasePendingStateSlot(engine_object.EngineObject.fromPtr(storage).statesSlotPtr());
     thread_port.threadPoolClear(engineThreadsPtr(storage));
     engineDestructMembers(storage);
-}
-
-fn optInt(name: []const u8) i32 {
-    return option_port.intByName(name);
 }
 
 /// Construct the main thread's SearchManager + tear down the Worker:

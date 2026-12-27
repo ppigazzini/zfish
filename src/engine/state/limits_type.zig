@@ -37,9 +37,6 @@ pub const LimitsType = struct {
     pub inline fn fromPtr(p: *anyopaque) *LimitsType {
         return @ptrCast(@alignCast(p));
     }
-    pub inline fn fromAddr(addr: usize) *LimitsType {
-        return @ptrFromInt(addr);
-    }
     pub inline fn ponderMode(self: *const LimitsType) bool {
         return self.ponder_mode != 0;
     }

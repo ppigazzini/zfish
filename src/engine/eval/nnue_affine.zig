@@ -55,63 +55,6 @@ const pmaddwd256 = struct {
     extern fn @"llvm.x86.avx2.pmadd.wd"(@Vector(16, i16), @Vector(16, i16)) callconv(.{ .x86_64_sysv = .{} }) @Vector(8, i32);
 }.@"llvm.x86.avx2.pmadd.wd";
 
-/// Yield the input groups a layer must accumulate: every group when dense, only the
-/// non-zero ones when sparse. Sparse walks a BITSET the feature transformer records while
-/// the mask is still in a register, so the per-group data-dependent test does not exist.
-/// Indices ascend either way, so the accumulation order, and the result, is unchanged.
-///
-/// This is the shape the tiers WITHOUT upstream's AVX-512 cursor use; where `has_vnni` holds,
-/// the transform writes an index list instead (nnue_nnz.zig) and the sparse walk below never
-/// runs. Popping a bitset is upstream's own non-AVX-512 spelling, so the two agree tier for
-/// tier; what is local to zfish is the hoist -- the callers form the input/weight base
-/// pointers once per 64-group word and pop bits with a WORD-LOCAL index.
-///
-/// WHERE the index list is built decides whether it pays:
-///
-///   * PRODUCER-side (in the transform, no bitset at all) is what ships on avx512icl:
-///     instructions 0.998 (deterministic, -32.9M absolute) and branch misses 0.945.
-///   * CONSUMER-side (keep the bitset, expand it here, then run the same cursor) is NOT taken.
-///     It measured the same two wins -- instructions 0.998, branch misses 0.949 -- so the case
-///     against it is not a measured deficit: it is that it does strictly more work for them. It
-///     retains the bitset store the producer-side build deletes, and adds the expansion on top,
-///     and it is not the placement upstream uses. Prefer the one that removes a pass.
-///
-/// Do NOT reach for cycles, IPC or cache misses to separate these two, in either direction.
-/// A/A calibration on this box -- one binary against ITSELF, 20 rounds, both orientations --
-/// reads cycles 0.986/0.999, IPC 1.014/1.001 and cache misses 0.983/1.014. Those three axes
-/// cannot resolve anything near a percent here, so any such reading about a change this size is
-/// the instrument, not the change. Instructions and branch misses can: their A/A floors are
-/// exact and 0.997/1.001 respectively.
-///
-/// It yields an index rather than taking the accumulator, so the accumulator stays a local
-/// the caller can keep in registers.
-fn GroupIter(comptime sparse: bool) type {
-    return struct {
-        nnz: *const nnue_accumulator_port.NnzOut,
-        groups: usize,
-        w: usize = 0,
-        bits: u64 = 0,
-        g: usize = 0,
-
-        inline fn next(self: *@This()) ?usize {
-            if (sparse) {
-                while (self.bits == 0) {
-                    if (self.w >= nnue_accumulator_port.nnz_word_count) return null;
-                    self.bits = self.nnz[self.w];
-                    self.w += 1;
-                }
-                const found = (self.w - 1) * 64 + @ctz(self.bits);
-                self.bits &= self.bits - 1;
-                return found;
-            }
-            if (self.g >= self.groups) return null;
-            const found = self.g;
-            self.g += 1;
-            return found;
-        }
-    };
-}
-
 /// Compute the SSSE3 affine via the LLVM pmaddubsw/pmaddwd intrinsics: each 128-bit weight chunk
 /// (16 bytes = 4 outputs' 4 sublanes) is one pmaddubsw of the group's 4 input bytes (broadcast x4),
 /// then pmaddwd against ones folds each output's two i16 partials into its i32. pmaddubsw saturates
@@ -132,9 +75,8 @@ inline fn affineSsse3(
     if (sparse) {
         // Walk the nnz bitset in upstream's shape (affine_transform_sparse_input.h): load a whole
         // 64-group word, hoist the input/weight base pointers ONCE per word, then pop set bits with
-        // a LOCAL index. GroupIter instead returned the ABSOLUTE group and re-scaled it by `*4` /
-        // `*OUT*4` per group -- the per-group re-indexing the profile charged to the iterator
-        // (~7 instr/group vs upstream's ~3). Single chain here, so no per-group branch is added.
+        // a LOCAL index. An iterator returning the ABSOLUTE group re-scales it by `*4` / `*OUT*4`
+        // per group, which costs more than twice the instructions. Single chain here, so no per-group branch is added.
         var k: usize = 0;
         while (k * 64 < groups) : (k += 1) {
             var bits = nnz[k];
@@ -353,7 +295,7 @@ pub inline fn affineDpbusd(
     const Vh = @Vector(N2, i32);
     const groups = input.len / 4;
     // Hoist the input/weight base per 64-group nnz word and pop bits with a LOCAL index
-    // (affine_transform_sparse_input.h), rather than GroupIter's absolute re-scale per group. The
+    // (affine_transform_sparse_input.h), rather than re-scaling an absolute group index each time. The
     // body is inlined into both branches (not factored behind a `&acc` helper: taking the
     // accumulator's address spills it out of registers -- D8). The deinterleave+widen+mul+add
     // folds into pmaddwd per register (exact: |in|<=127, |w|<=128).

@@ -146,12 +146,6 @@ pub fn formatInfoIter(depth: i32, currmove: []const u8, currmove_number: i32) ?[
     return allocFormatted("info depth {d} currmove {s} currmovenumber {d}", .{ depth, currmove, currmove_number }) catch null;
 }
 
-/// Format "bestmove M [ponder P]".
-pub fn formatBestmove(bestmove: []const u8, ponder: []const u8) ?[:0]u8 {
-    if (ponder.len == 0) return allocFormatted("bestmove {s}", .{bestmove}) catch null;
-    return allocFormatted("bestmove {s} ponder {s}", .{ bestmove, ponder }) catch null;
-}
-
 // --- tests--------------------------------------------------------------
 // Keep a pure std-only leaf: the win-rate model + score/info formatters. Wire as a
 // standalone artifact in build.zig so these run under `zig build test`.
@@ -188,15 +182,6 @@ test "formatScore: mate (kind 0) vs cp (else)" {
     const cp = formatScore(2, 123, 0).?; // else -> "cp N"
     defer test_alloc.free(cp);
     try std.testing.expectEqualStrings("cp 123", cp);
-}
-
-test "formatBestmove: with and without ponder" {
-    const bm = formatBestmove("e2e4", "").?;
-    defer test_alloc.free(bm);
-    try std.testing.expectEqualStrings("bestmove e2e4", bm);
-    const bmp = formatBestmove("e2e4", "e7e5").?;
-    defer test_alloc.free(bmp);
-    try std.testing.expectEqualStrings("bestmove e2e4 ponder e7e5", bmp);
 }
 
 test "formatInfoNoMoves / formatInfoIter render the expected shape" {

@@ -4,7 +4,6 @@
 // SearchStack, the correction-history bundle, and the PV / RootMove types.
 // position.zig re-exports all four, so its call sites are unchanged.
 
-const std = @import("std");
 const root_move = @import("root_move");
 const worker_histories = @import("worker_histories");
 const correction_bundle = @import("correction_bundle");

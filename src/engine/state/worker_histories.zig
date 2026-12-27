@@ -9,7 +9,6 @@
 // order/sizes must byte-match the WorkerLayout histories slot; worker_layout comptime-
 // asserts @sizeOf against worker_histories_bytes.
 
-const std = @import("std");
 const shared_history_types = @import("shared_history_types");
 
 /// Define the history-table dimensions.

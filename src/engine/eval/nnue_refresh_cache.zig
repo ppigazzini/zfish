@@ -75,11 +75,6 @@ fn cacheEntryBytesMut(entry: *CacheEntry) [*]u8 {
     return @ptrCast(entry);
 }
 
-pub fn cacheEntryAccumulationConst(entry: *const CacheEntry) []const i16 {
-    const ptr: [*]const i16 = @ptrCast(@alignCast(@as([*]const u8, @ptrCast(entry))));
-    return ptr[0..half_dimensions];
-}
-
 pub fn cacheEntryAccumulationMut(entry: *CacheEntry) []i16 {
     const ptr: [*]i16 = @ptrCast(@alignCast(cacheEntryBytesMut(entry)));
     return ptr[0..half_dimensions];
