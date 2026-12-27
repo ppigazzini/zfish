@@ -488,7 +488,6 @@ pub const edges = [_]Edge{
     .{ .from = "uci_move", .imp = "movegen", .to = "movegen" },
     .{ .from = "uci_move", .imp = "position_types", .to = "position_types" },
     .{ .from = "thread", .imp = "tablebase", .to = "tablebase" },
-    .{ .from = "thread", .imp = "option", .to = "option" },
     .{ .from = "thread", .imp = "state_list", .to = "state_list" },
     .{ .from = "engine", .imp = "tablebase", .to = "tablebase" },
     .{ .from = "engine", .imp = "option", .to = "option" },

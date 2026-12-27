@@ -33,16 +33,15 @@ flowchart TD
     shell --> engine
     shell --> platform
     platform --> engine
-    platform -.->|thread.zig imports option| shell
 
     style engine fill:#1f6f3f,color:#fff
 ```
 
 **`engine/` is a library.** The transitive closure of every engine module stays
 inside `engine/`. It compiles and tests standalone — `zig build engine`, rooted at
-`src/engine/headless.zig`, links no platform or shell. The one dashed edge above
-(`platform/thread.zig` importing `shell/option`) is the only edge keeping the zone
-graph from a strict DAG; the engine avoids the same import through a hook seam.
+`src/engine/headless.zig`, links no platform or shell. Where a lower zone needs a value
+from a higher one, the higher one passes it: `session.resizeThreads` reads `Threads` and
+`NumaPolicy` and hands both to the pool, and the engine reads options through a hook seam.
 
 ## What the library boundary buys
 

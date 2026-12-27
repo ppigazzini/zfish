@@ -48,12 +48,6 @@ pub fn optionThreads() usize {
 pub fn uciChess960() bool {
     return intByName("UCI_Chess960") != 0;
 }
-pub fn numaPolicyMode() u8 {
-    const policy = strByName("NumaPolicy");
-    if (std.mem.eql(u8, policy, "none")) return 0;
-    if (std.mem.eql(u8, policy, "auto")) return 1;
-    return 2;
-}
 
 pub fn currentByIndex(idx: usize) []const u8 {
     return ensureModel().currentByIndex(idx);

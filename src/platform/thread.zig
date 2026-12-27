@@ -8,7 +8,6 @@ const search_types = @import("search_types");
 const uci_move = @import("uci_move");
 const movegen_port = @import("movegen");
 const tablebase = @import("tablebase");
-const option_port = @import("option");
 const state_list = @import("state_list");
 const PendingStateStorage = state_list.PendingStateStorage;
 const numa = @import("numa");
@@ -83,9 +82,6 @@ const RootSetupContext = struct {
 };
 
 const PositionSnapshot = position_snapshot.PositionSnapshot;
-
-const numa_policy_none: u8 = 0;
-const numa_policy_auto: u8 = 1;
 
 /// Copy the LimitsType POD fields (everything but the leading searchmoves slice) into
 /// the worker's limits member. LimitsType is a struct now, so copy by field rather
@@ -191,8 +187,12 @@ pub fn nextPowerOfTwo(count: u64) usize {
     return @as(usize, 2) << @as(u6, @intCast(63 - @clz(count - 1)));
 }
 
+/// Rebuild the pool for `requested` threads. The caller reads both from its option
+/// model: the options belong to the shell, which this zone must not import.
 pub fn reconfigure(
     pool: *worker_layout.ThreadPool,
+    requested: usize,
+    policy: numa.BindPolicy,
     numa_config: *const numa.NumaReplicationContext,
     shared_state: *const anyopaque,
     update_context: *const anyopaque,
@@ -202,17 +202,15 @@ pub fn reconfigure(
         thread_pool.clear(pool);
     }
 
-    const requested = option_port.optionThreads();
     if (requested == 0) {
         return;
     }
 
-    var do_bind = false;
-    switch (option_port.numaPolicyMode()) {
-        numa_policy_none => do_bind = false,
-        numa_policy_auto => do_bind = numa.suggestsBindingThreads(numa_config, requested),
-        else => do_bind = true,
-    }
+    const do_bind = switch (policy) {
+        .none => false,
+        .auto => numa.suggestsBindingThreads(numa_config, requested),
+        .always => true,
+    };
 
     const allocator = std.heap.c_allocator;
     const bound_nodes = try allocator.alloc(usize, requested);

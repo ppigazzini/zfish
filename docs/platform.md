@@ -269,8 +269,6 @@ stripe fills, the NNUE arenas via the gapless parse (comptime-asserted in
 `nnue_parse`) plus a one-time layer-arena zero. Do not add a `page_alloc` consumer
 that assumes a zeroed block.
 
-**`thread.zig` importing `option` is the one platform→shell edge.** `reconfigure`
-reads the requested thread count and the NUMA policy mode straight from the shell's
-option model. That single edge is the only thing keeping the zone graph from a
-strict DAG; every other cross-zone need is met by a hook seam. See
-[architecture.md](architecture.md).
+**The platform imports nothing from the shell.** `reconfigure` is passed the requested
+thread count and the `numa.BindPolicy`; a call from here into the shell goes through a hook
+in `runtime_hooks.zig`. See [architecture.md](architecture.md).

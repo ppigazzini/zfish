@@ -94,14 +94,15 @@ engine never relies on TT contents for correctness.
 ## The pool and worker lifecycle
 
 `session.resizeThreads` is the single entry: it waits for any in-flight search, builds a
-`SharedState` bundle (pool, TT, shared-histories map), and calls `thread.reconfigure`.
+`SharedState` bundle (pool, TT, shared-histories map), and calls `thread.reconfigure` with
+the thread count and the bind policy it reads from the options.
 
 `reconfigure`:
 
 1. drains and clears any existing pool (`waitMainThread` then `thread_pool.clear`);
-2. reads `Threads`; returns immediately on zero;
-3. resolves `NumaPolicy` into a `do_bind` decision (`none` → never, `auto` →
-   `numa.suggestsBindingThreads`, anything else → always) and calls
+2. returns immediately when asked for zero threads;
+3. resolves the `numa.BindPolicy` it is passed into a `do_bind` decision (`none` → never,
+   `auto` → `numa.suggestsBindingThreads`, `always` → always) and calls
    `thread_pool.boundNodesAssign` either way: with the per-thread node list when
    binding, with null to clear the `bound` slice when not;
 4. clears the shared histories and re-inserts one `SharedHistories` per populated node,
@@ -263,7 +264,7 @@ them, and re-emits the PV when the winner is not itself.
 
 ## NUMA
 
-Binding is decided in `thread.reconfigure` from the `NumaPolicy` option and, on `auto`,
+Binding is decided in `thread.reconfigure` from the bind policy and, on `auto`,
 from `numa.suggestsBindingThreads`. When bound, `numa.distributeThreadsAmongNodes` fills
 a per-thread node index, `thread_pool.boundNodesAssign` writes it into the pool's `bound`
 slice, and the per-node thread counts drive the shared-history sizing.

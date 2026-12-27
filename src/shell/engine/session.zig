@@ -392,6 +392,8 @@ pub fn resizeThreads(
 
     try thread_port.reconfigure(
         threads,
+        option_port.optionThreads(),
+        .fromOption(option_port.strByName("NumaPolicy")),
         numa_context,
         shared_state,
         update_context,

@@ -12,6 +12,21 @@ pub const NumaReplicatedBase = @import("numa/replication.zig").NumaReplicatedBas
 const numa_policy = @import("numa/policy.zig");
 const onlineCpus = @import("numa/online.zig").onlineCpus;
 
+/// Say when the pool spreads its threads over the nodes. `auto` asks the topology.
+pub const BindPolicy = enum {
+    none,
+    auto,
+    always,
+
+    /// Read the "NumaPolicy" option. Every value but `none` and `auto` names a topology,
+    /// and a topology the user chose always binds (upstream ThreadPool::set, thread.cpp:183).
+    pub fn fromOption(text: []const u8) BindPolicy {
+        if (std.mem.eql(u8, text, "none")) return .none;
+        if (std.mem.eql(u8, text, "auto")) return .auto;
+        return .always;
+    }
+};
+
 /// Replace the context's topology when NumaPolicy changes. setNumaConfig also notifies the
 /// replicated objects (replication.zig:68) so they re-replicate onto the new node set.
 pub fn contextSetSystem(numa_context: *NumaReplicationContext) void {
@@ -99,7 +114,7 @@ pub fn contextCpusInNode(numa_context: *const NumaReplicationContext, node: usiz
 /// Parse an explicit "NumaPolicy" topology ("0-3,8:4-7") and install it; return whether it
 /// parsed. Every CPU it names must be online here, whatever this process's affinity. On a bad string upstream's from_string returns nullopt and the caller REFUSES
 /// the option (engine.cpp:236-237), leaving the previous config in place, so return false
-/// rather than install a partial config that numaPolicyMode() would then bind from.
+/// rather than install a partial config that the pool would then bind from.
 /// fromString sets custom_affinity, which upstream honours by always binding (numa.h:768).
 pub fn setFromString(numa_context: *NumaReplicationContext, ptr: [*]const u8, len: usize) bool {
     const ctx = numa_context;

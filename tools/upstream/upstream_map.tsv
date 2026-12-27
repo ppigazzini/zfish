@@ -22,7 +22,7 @@ src/movegen.cpp	src/engine/board/movegen.zig,src/engine/board/movegen_splat_avx5
 src/movegen.h	src/engine/board/movegen.zig	MED
 src/tt.cpp	src/engine/search/tt.zig,src/engine/state/tt_types.zig	MED
 src/tt.h	src/engine/search/tt.zig,src/engine/state/tt_types.zig	MED
-src/thread.cpp	src/platform/thread.zig,src/platform/thread_runtime.zig,src/platform/search_thread.zig,src/platform/thread_vote.zig,src/shell/main.zig,src/shell/engine/session.zig	MED
+src/thread.cpp	src/platform/thread.zig,src/platform/numa.zig,src/platform/thread_runtime.zig,src/platform/search_thread.zig,src/platform/thread_vote.zig,src/shell/main.zig,src/shell/engine/session.zig	MED
 src/thread.h	src/platform/thread.zig	MED
 src/timeman.cpp	src/engine/search/timeman.zig	LOW
 src/timeman.h	src/engine/search/timeman.zig	LOW
