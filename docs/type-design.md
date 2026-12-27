@@ -226,30 +226,23 @@ graph LR
   W --> STOP["the stop checks"]
   N --> STOP
   STOP -->|"unit-correct"| MAX["tm_maximum_time — converted by timeman"]
-  STOP -.->|"UPSTREAM QUIRK, reproduced"| MT["lim_movetime — always milliseconds"]
+  STOP -->|"unit-correct"| MT["lim_movetime — converted by timeman"]
   WALL["search_emit: now() - start, ALWAYS wall"] --> INFO["info time, nps"]
 ```
 
-`nodestime` converts the whole clock model into node counts, so `elapsed`,
+`nodestime` converts the whole clock model into node counts, so `elapsed`, `lim_movetime`,
 `optimum_time` and `maximum_time` change *physical unit* under a flag stored beside them.
 All four are `i64` and nothing in the type system relates them.
 
-Two of the three crossings are right, and they are right **structurally rather than by
-type**:
+The crossings are right **structurally rather than by type**:
 
-- `tm_maximum_time` is converted into the budget's unit by `timeman`, so the stop check
-  compares like with like.
+- `tm_maximum_time` and `lim_movetime` are converted into the budget's unit by `timeman`, so
+  the stop checks compare like with like.
 - Reporting has its own producer. `search_emit` computes `info time` and nps from
   `now() - start_time` unconditionally, so a GUI is never told a search took N
   milliseconds when the engine was counting nodes. That is a separate function rather
   than a separate type, and it holds for the same reason: there is no path from the
   budget's clock into the report.
-
-The dashed arrow is an **inherited quirk, not a defect**. Under `nodestime`, `elapsed` is
-a node count and `lim_movetime` is the UCI figure in milliseconds, and upstream compares
-them anyway — so `go movetime N` under `nodestime` stops after N *nodes*. The port
-reproduces it because the bench and every golden agree with upstream only while it does.
-It is marked at the comparison with upstream's own line quoted beside it.
 
 **Why this is documented rather than typed**, which is the honest half: making the bounds
 unreachable without their unit means putting them behind accessors, and they live in flat
@@ -400,9 +393,8 @@ bench signature catches that, and it did — the mutation moved the node count o
 anchor by roughly fifteen per cent.
 
 **A physical unit.** `elapsed`, `optimum_time`, `maximum_time` and `lim_movetime` are all
-`i64`, and the first three change unit under `nodestime`. Nothing rejects a comparison
-between two of them in different units — upstream in fact requires one such comparison, which
-is reproduced and marked. What holds here is a separate *producer* for the wall clock, not a
+`i64`, and all four change unit under `nodestime`. Nothing rejects a comparison between two of
+them in different units. What holds here is a separate *producer* for the wall clock, not a
 separate type.
 
 **Boolean provenance at a call site.** `cut_node` is still a bare `bool` passed

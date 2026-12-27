@@ -408,6 +408,12 @@ pub fn iterativeDeepening(wl: *worker_layout.WorkerLayout) u8 {
             }
         }
 
+        // Check movetime here as well: extending a tablebase PV takes time and no nodes, so
+        // checkTime can notice the limit several iterations late (upstream 7974e961f).
+        if (wl.limits.movetime != 0 and @atomicLoad(u8, id.ponder.?, .monotonic) == 0 and
+            idElapsed(&id) >= wl.limits.movetime)
+            @atomicStore(u8, id.stop, 1, .monotonic);
+
         id.iter_value.?[iter_idx] = id.root_moves[0].score;
         iter_idx = (iter_idx + 1) & 3;
     }

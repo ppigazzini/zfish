@@ -413,6 +413,7 @@ stops being a port:
 | `32bc8461b` | a tablebase cutoff stores the static eval beside its value (`search_tb_probe.probeAtNode`), so the next visit does not evaluate the position again. |
 | `eddeb1efa` | `sv.isLoss`, `idIsLoss`, `idIsMated` and the thread vote no longer hold for `-VALUE_INFINITE`, so the callers that left it out by hand stop. Where the search wants a value neither decisive nor infinite it asks `sv.isUndecided`, one range check for upstream's three; where a loss and `-VALUE_INFINITE` answer alike, `sv.isLossOrInf`. |
 | `ab8e6a6d7` | the default net becomes `nn-36f9fbc7c134.nnue`. Name only -- same SFNNv20 architecture, so the parser, the layer-stack table and the hash are untouched. Bench 2753196. |
+| `7974e961f` | the depth loop looks at `movetime` after every iteration too: extending a tablebase PV takes time and no nodes, which `checkTime` counts by. |
 
 **They pay, and that is a separate measurement.** Ablating the hybrid step and the shared
 walk together (both routes off, same node count, so one tree with two amounts of work)

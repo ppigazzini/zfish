@@ -607,7 +607,9 @@ pondering. A Step-7 tablebase probe zeroes the counter (`tbForceTimeCheck`, upst
 search.cpp:917), forcing the next `checkTime` to do real work — probes touch disk, so
 elapsed time is re-read promptly after each one.
 
-**The per-iteration decision.** At the end of each depth the main thread computes
+**The per-iteration decision.** At the end of each depth the main thread looks at `movetime`
+again, since extending a tablebase PV takes time and no nodes for `checkTime` to count, and
+under a clock computes
 whether to start another iteration, from the falling-eval trend, the depth since the
 best move last changed, the summed cross-thread `best_move_changes`, and the best
 move's node effort share. Under MultiPV both the trend and the share read the FIRST line:
