@@ -59,7 +59,7 @@ returned tier name to its feature set and macros.
 | `fuzz-board`, `fuzz-tb`, `fuzz-tb-probe` | The same three targets, one artifact each, so `--fuzz` gives each its own single-worker session and no target can be starved of an async slot. |
 | `fuzz-report` | Print how many inputs each fuzz artifact has executed. A `--fuzz` session reports no total, so this is how you see the budget you actually got. |
 | `upstream-parity` | Assert the Zig bench == pristine upstream at `UPSTREAM_BASE` (the shared oracle, no vendored C++). |
-| `arch-report` | Coupling report (module + file graphs) + DAG / undeclared-SCC / unreachable-source tripwires. |
+| `arch-report` | Coupling report (module + file graphs) + DAG / undeclared-SCC / unreachable-source / upward-edge / unused-edge tripwires. |
 | `liveness` | Every mid-search command and self-limiting search still yields a `bestmove`, inside a deadline the gate owns. |
 | `type-refusal` | Each illegal form [type-design](type-design.md) claims is unrepresentable fails to compile, with the quoted message, and each legal form still compiles. |
 | `hook-lint` | Cycle-break hooks: ratcheted, each declaring a failure mode + class, all registered. |
@@ -170,7 +170,7 @@ past it.**
 | Is there a data race? | `tsan-race` | A wrong value. And no other gate substitutes: `parity`'s bench is single-threaded, so every golden agrees with the oracle while a race is live. |
 | Does the engine still ANSWER? | `liveness` | A wrong answer. It owns a clock and reads nothing else. |
 | Do the types refuse what the docs claim? | `type-refusal` | Whether any call site uses the type, and whether some *other* transposition is still expressible. |
-| Is the module graph still a DAG, and is every file compiled? | `arch-report` | Whether an edge that exists is one that *should*. It reports coupling and gates only the binary properties. |
+| Is the module graph still a DAG, and is every file compiled? | `arch-report` | Whether an edge between two modules of one zone is one that *should* exist. It reports coupling and gates only the binary properties. |
 | Do the docs still match the tree? | `docs-lint` | Whether a sentence is TRUE. It settles links, paths, symbols and the anchor — the cheap half, so review can spend attention on the expensive half. |
 | Can each gate still FAIL? | `negative_control.sh` | A gate nobody wrote. It mutates the tree per row and requires red; it cannot invent the row. |
 | Is every gate actually dispatched? | `lane-coverage` | Whether the gate it dispatches checks anything. |
@@ -342,7 +342,7 @@ cycles, unused import edges, and unregistered hooks alike.
 | Tool | Step | Invariant |
 | --- | --- | --- |
 | `tools/hook_lint.zig` | `hook-lint` | The cycle-break hooks are bounded and classified. |
-| `tools/arch_report.zig` | `arch-report` | The module graph is a DAG; every file cycle is declared. |
+| `tools/arch_report.zig` | `arch-report` | The module graph is a DAG; every file cycle is declared; no declared edge is unused or points to a zone above. |
 | `tools/loc_lint.sh` | `loc` | No new god-file. |
 | `tools/headless_lint.sh` | `headless` | `engine/` imports only `engine/`. |
 | `tools/src_free.sh` | `src-free` | Zero C++ in the shipped binary. |
@@ -364,9 +364,10 @@ while searching a different tree.
 graph and the file graph, which disagree — and always labels which graph a number came
 from. It **reports**, never gates, on the numbers: zfish compiles as one LLVM module,
 so a cycle costs no compile time and importing a C++-calibrated threshold would be
-cargo cult. It **gates** on the binary properties: the module graph is acyclic and every
-file cycle is declared. (The zone rule — no engine module importing platform or shell
-— is `headless_lint.sh`'s.) It parses the
+cargo cult. It **gates** on the binary properties: the module graph is acyclic, every
+file cycle is declared, and each declared edge points to its own zone or one below and is
+used by a file of the module (`arch_edges.zig`). (`headless_lint.sh` reads the `@import`
+lines of the engine zone rather than the declared edges.) It parses the
 `addImport` call sites, not just the `module_edges` table — the table is data, the
 wiring is the graph, and `main.zig` (the composition root the architecture rests on)
 is not in the table at all.

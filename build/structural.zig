@@ -168,7 +168,7 @@ pub const lint_tools = [_]LintTool{
     // the module graph is a DAG (Zig permits cycles -- spike), and every file SCC is
     // a declared component. Report unused declared edges, do not gate them.
     // Choose .Debug: see hook_lint_exe above -- the checking allocator is the point.
-    .{ .step = "arch-report", .source = "tools/arch_report.zig", .desc = "Coupling report (module + file graphs) + DAG / undeclared-SCC tripwires", .in_portable = true },
+    .{ .step = "arch-report", .source = "tools/arch_report.zig", .desc = "Coupling report (module + file graphs) + DAG / undeclared-SCC / unreachable-source / upward-edge / unused-edge tripwires", .in_portable = true },
 };
 
 /// Register the Zig lint tools; return step-name -> run.

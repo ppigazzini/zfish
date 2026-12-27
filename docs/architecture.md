@@ -122,7 +122,7 @@ it, and each fails on a different mistake. Run them together with `zig build par
 | --- | --- |
 | `headless` | an `engine/` file imports a `platform/` or `shell/` module. Resolves every `@import` through `build/modules.zig`'s module table, so it sees the real edge, not a naming convention. Ratcheted — the count may only fall |
 | `headless.zig` + `zig build engine` | the engine graph stops compiling and testing on its own. This is the compiler-and-linker half: the lint proves no *declared* up-edge, this proves the result actually links with nothing else attached |
-| `arch-report` | the module graph gains a cycle, or the file graph gains one that is not the declared `search_main ↔ search_back`, or a `src/` file is reachable from no declared root |
+| `arch-report` | a module may import from a zone above its own, or holds a permission none of its files uses, or the module graph gains a cycle, or the file graph gains one that is not the declared `search_main ↔ search_back`, or a `src/` file is reachable from no declared root |
 | `hook-lint` | a cycle-break hook is added without declaring its failure mode, or the composition root forgets to register one. The second is the dangerous case: an unregistered hook does not crash, it *answers* |
 | `src-free` | a C++ Stockfish or libc++ symbol reaches the shipped binary |
 
@@ -151,18 +151,12 @@ graph** — a `module_edges` table of `.{ .from, .imp, .to }` triples wired by
 cannot reach a peer it was not handed.
 
 **A declared edge is a permission, not a fact.** `addImport` grants the right to reach a
-module; it does not oblige anyone to use it. So the table may be a superset of the real
-dependencies, and `arch-report` reports the difference — for the composition root it prints
-`main.zig: wired N, @imports M -> N-M DECLARED-BUT-UNUSED edges` and names each one. An
-unused edge is **not an error**: the report prints the list, and nothing gates on its
-length. Read the current count from the report, not from here.
-
-They are also not free. A dead declared edge is a **pre-granted permission**: while it
-stands, a stray `@import` of that module compiles silently; delete it and the same import
-becomes a compile error. That is the only enforcement — the compiler will not otherwise stop
-a module reaching a peer the design never intended it to touch. So prune an edge when its
-last real use goes, and treat a growing unused list as permissions accumulating faster than
-anyone is spending them.
+module; it does not oblige anyone to use it. A dead declared edge is a **pre-granted
+permission**: while it stands, a stray `@import` of that module compiles silently; delete it
+and the same import becomes a compile error. That is the only enforcement — the compiler will
+not otherwise stop a module reaching a peer the design never intended it to touch. So prune an
+edge when its last real use goes. `arch-report` fails on an unused edge, in the table and at the
+`addImport` calls of `build.zig` alike, and names it.
 
 Read the counts from `zig build arch-report`, never from prose: they move with every added or
 deleted import, and any number written here is stale by the next commit.

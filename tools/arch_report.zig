@@ -13,11 +13,10 @@
 //!   DAG           the module graph is acyclic. Zig does NOT enforce this -- modules
 //!                 A<->B via mutual addImport compile, LINK and RUN (verified by
 //!                 spike). The DAG is a design decision, so it needs a tripwire.
-//!   UNUSED EDGES  a module wired via addImport but never @import'ed by the target's
-//!                 source. Zig does not catch this either: an unused import compiles,
-//!                 links and runs. Compiling a module proves it has AT LEAST
-//!                 its declared deps; nothing proved AT MOST. 14 are live today, all
-//!                 on main.zig's exe root.
+//!   EDGES         no module may import from a zone above its own, and none may hold a
+//!                 permission it does not use. An unused import compiles, links and
+//!                 runs, and compiling the module proves it has AT LEAST its
+//!                 declared deps. arch_edges.zig proves AT MOST.
 //!
 //! THE TABLE IS NOT THE GRAPH. `module_edges` is data; `addImport` is the wiring. The
 //! build also wires misc->build_options and main.zig -- the shipped entry point, which
@@ -30,6 +29,7 @@ const std = @import("std");
 const std_compat = @import("std_compat.zig");
 const Io = std.Io;
 const arch_graph = @import("arch_graph.zig");
+const arch_edges = @import("arch_edges.zig");
 
 const Graph = arch_graph.Graph;
 const Metrics = arch_graph.Metrics;
@@ -57,6 +57,11 @@ pub fn main(init: std.process.Init) !void {
     // module_edges table + every addImport call site.
     var names: std.ArrayList([]const u8) = .empty;
     var adj: std.ArrayList(std.ArrayList(usize)) = .empty;
+    // The root file of each module, by the same index as `names`.
+    var paths: std.ArrayList([]const u8) = .empty;
+    defer paths.deinit(gpa);
+    var edges: std.ArrayList(arch_edges.Edge) = .empty;
+    defer edges.deinit(gpa);
 
     var declared: usize = 0;
     {
@@ -65,13 +70,17 @@ pub fn main(init: std.process.Init) !void {
         while (it.next()) |chunk| {
             const end = std.mem.findScalar(u8, chunk, '"') orelse continue;
             const rest = chunk[end..];
-            if (std.mem.find(u8, rest[0..@min(rest.len, 24)], ".path = \"") == null) continue;
+            const path_key = ".path = \"";
+            const pi = std.mem.find(u8, rest[0..@min(rest.len, 24)], path_key) orelse continue;
+            const path = rest[pi + path_key.len ..];
+            try paths.append(gpa, path[0 .. std.mem.findScalar(u8, path, '"') orelse continue]);
             try names.append(gpa, try gpa.dupe(u8, chunk[0..end]));
             try adj.append(gpa, .empty);
             declared += 1;
         }
     }
-    for ([_][]const u8{ "build_options", "main" }) |extra| {
+    for ([_][]const u8{ "build_options", "main" }, [_][]const u8{ "", "src/shell/main.zig" }) |extra, path| {
+        try paths.append(gpa, path);
         try names.append(gpa, try gpa.dupe(u8, extra));
         try adj.append(gpa, .empty);
     }
@@ -90,16 +99,20 @@ pub fn main(init: std.process.Init) !void {
             const trest = chunk[ti + to_key.len ..];
             const te = std.mem.findScalar(u8, trest, '"') orelse continue;
             const to = trest[0..te];
+            const imp_key = ".imp = \"";
+            const ii = std.mem.find(u8, chunk, imp_key) orelse continue;
+            const irest = chunk[ii + imp_key.len ..];
+            const imp = irest[0 .. std.mem.findScalar(u8, irest, '"') orelse continue];
             const fi = g.idx(from) orelse continue;
             const tid = g.idx(to) orelse continue;
             try adj.items[fi].append(gpa, tid);
+            try edges.append(gpa, .{ .from = fi, .to = tid, .name = imp });
             table_edges += 1;
         }
     }
 
     // Scan every addImport call site: `<owner>.addImport("<name>", ...)`. The table is data;
-    // THIS is the wiring. misc->build_options and main.zig's 45 edges live only here.
-    var wired_main: usize = 0;
+    // THIS is the wiring. misc->build_options and main.zig's edges live only here.
     {
         var line_it = std.mem.splitScalar(u8, build_src, '\n');
         while (line_it.next()) |line| {
@@ -127,7 +140,7 @@ pub fn main(init: std.process.Init) !void {
             };
             if (dup) continue;
             try adj.items[fi].append(gpa, tid);
-            if (std.mem.eql(u8, owner, "main")) wired_main += 1;
+            try edges.append(gpa, .{ .from = fi, .to = tid, .name = imported });
         }
     }
 
@@ -138,25 +151,6 @@ pub fn main(init: std.process.Init) !void {
     std.debug.print("\narch-report @ the module graph the build WIRES (the program)\n", .{});
     printMetrics("modules (real)", mod);
     std.debug.print("    declared in the table: {d} modules / {d} edges; +build_options +main\n", .{ declared, table_edges });
-
-    // ---- unused declared edges ---------------------------------------------
-    // Note that main.zig is wired to 45 modules but @imports far fewer. Zig accepts the gap
-    // silently, so it is invisible without this. Report, do not gate: dead edges cost
-    // no bytes and no compile time -- the finding is that nothing SEES them.
-    const main_src = try Io.Dir.cwd().readFileAlloc(io, "src/shell/main.zig", gpa, .unlimited);
-    defer gpa.free(main_src);
-    var unused: std.ArrayList([]const u8) = .empty;
-    defer unused.deinit(gpa);
-    const main_i = g.idx("main").?;
-    for (adj.items[main_i].items) |t| {
-        const needle = try gpa.print("@import(\"{s}\")", .{g.names[t]});
-        defer gpa.free(needle);
-        if (std.mem.find(u8, main_src, needle) == null) try unused.append(gpa, g.names[t]);
-    }
-    std.debug.print("\n  main.zig: wired {d}, @imports {d} -> {d} DECLARED-BUT-UNUSED edges\n", .{
-        wired_main, wired_main - unused.items.len, unused.items.len,
-    });
-    for (unused.items) |u| std.debug.print("    unused: {s}\n", .{u});
 
     // ---- file graph ---------------------------------------------------------
     var fnames: std.ArrayList([]const u8) = .empty;
@@ -181,9 +175,14 @@ pub fn main(init: std.process.Init) !void {
     }
     var fg = Graph{ .names = fnames.items, .adj = fadj.items };
     defer deinitGraphParts(gpa, &fnames, &fadj);
+    var bodies: std.ArrayList([]const u8) = .empty;
+    defer {
+        for (bodies.items) |b| gpa.free(b);
+        bodies.deinit(gpa);
+    }
     for (fg.names, 0..) |path, i| {
         const body = try Io.Dir.cwd().readFileAlloc(io, fpaths.items[i], gpa, .unlimited);
-        defer gpa.free(body);
+        try bodies.append(gpa, body);
         const dirname = std.Io.Dir.path.dirname(path) orelse "src";
         var it = std.mem.splitSequence(u8, body, "@import(\"");
         _ = it.next();
@@ -304,7 +303,11 @@ pub fn main(init: std.process.Init) !void {
         failed = true;
     } else std.debug.print("  SOURCE REACH: every src/ file is reachable from a declared root\n", .{});
 
-    std.debug.print("  UNUSED EDGES: {d} (reported, not gated)\n", .{unused.items.len});
+    const bad_edges = try arch_edges.check(gpa, &g, paths.items, edges.items, &fg, bodies.items);
+    if (bad_edges != 0) {
+        std.debug.print("  EDGES: {d} finding(s) above. Delete an unused permission; pass a value down instead of importing up.\n", .{bad_edges});
+        failed = true;
+    } else std.debug.print("  EDGES: all {d} point down or sideways, and each is used\n", .{edges.items.len});
 
     if (failed) {
         std.debug.print("\narch-report: FAILED (a tripwire fired)\n", .{});

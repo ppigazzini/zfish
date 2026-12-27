@@ -163,21 +163,15 @@ pub fn build(b: *std.Build) void {
     exe.root_module.addImport("thread_vote", mods.get("thread_vote").?);
     exe.root_module.addImport("engine_object", mods.get("engine_object").?);
     // Reach the search-history helpers directly from main.zig and its worker-construction helper.
-    exe.root_module.addImport("search_driver", mods.get("search_driver").?);
     exe.root_module.addImport("worker_construct", mods.get("worker_construct").?);
     // Single-source default_eval_file_name in engine.zig from network.zig
     // (network has no engine dep, so this edge is acyclic).
 
     exe.root_module.addImport("engine", mods.get("engine").?);
     exe.root_module.addImport("misc", mods.get("misc").?);
-    exe.root_module.addImport("nnue_accumulator", mods.get("nnue_accumulator").?);
-    exe.root_module.addImport("network", mods.get("network").?);
-    exe.root_module.addImport("nnue_feature", mods.get("nnue_feature").?);
     exe.root_module.addImport("state_list", mods.get("state_list").?);
     exe.root_module.addImport("option", mods.get("option").?);
     exe.root_module.addImport("position", mods.get("position").?);
-    exe.root_module.addImport("position_snapshot", mods.get("position_snapshot").?);
-    exe.root_module.addImport("timeman", mods.get("timeman").?);
     exe.root_module.addImport("thread", mods.get("thread").?);
     exe.root_module.addImport("uci", mods.get("uci").?);
 

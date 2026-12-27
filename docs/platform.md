@@ -269,4 +269,5 @@ that assumes a zeroed block.
 
 **The platform imports nothing from the shell.** `reconfigure` is passed the requested
 thread count and the `numa.BindPolicy`; a call from here into the shell goes through a hook
-in `runtime_hooks.zig`. See [architecture.md](architecture.md).
+in `runtime_hooks.zig`. `arch-report` fails on a declared edge that points up. See
+[architecture.md](architecture.md).
