@@ -15,7 +15,7 @@
 //!                 spike). The DAG is a design decision, so it needs a tripwire.
 //!   UNUSED EDGES  a module wired via addImport but never @import'ed by the target's
 //!                 source. Zig does not catch this either: an unused import compiles,
-//!                 links and runs. `zig build test-graph` proves a module has AT LEAST
+//!                 links and runs. Compiling a module proves it has AT LEAST
 //!                 its declared deps; nothing proved AT MOST. 14 are live today, all
 //!                 on main.zig's exe root.
 //!

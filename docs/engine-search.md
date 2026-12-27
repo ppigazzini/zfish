@@ -20,7 +20,6 @@ function-pointer seams. For the zones and the module graph, see
 | `search_id.zig` | The ID loop's primitives: `ssContext`/`searchIdState` snapshots, `ssTmInit`, thread start/wait/vote wrappers, root-move sort/move-to-front, `skillLevel`/`skillPickBest`, nodestime advance |
 | `search_setup.zig` | `buildCtx` — fetches the stable per-search worker state once and assembles the `QCtx` threaded through the recursion |
 | `search_emit.zig` | The UCI reporting side: `info` line building, the MultiPV walk (`searchPv`), `currmove`, `bestmove`, the no-moves line |
-| `search_manager.zig` | `UpdateContext` (the four output callbacks) and the `Info*` payload records they carry; the manager object itself is `worker_layout.SearchManager` |
 | `root_move_build.zig` | Builds the `go`-path root-move list and ranks it by DTZ/WDL when tablebases are loaded; produces the `TbConfig` the worker carries, and owns the scratch position and `rankMovesAt` — see [tablebases.md](tablebases.md) |
 | `tb_extend.zig` | `syzygyExtendPv` — truncates a tablebase-scored PV to the part that holds the outcome, then walks it toward mate on minimal DTZ — see [tablebases.md](tablebases.md) |
 | `tb_extend_source.zig` | The seam the reporter calls to reach `tb_extend`; defaults to returning the PV unchanged |

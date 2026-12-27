@@ -13,7 +13,7 @@
 #   * `<gate>-update` -- the regeneration half of a documented gate pair, which must never run
 #     in CI and now refuses by default. Accounted for by its base gate being laned, so an
 #     update step whose gate nobody runs still fails.
-#   * a step whose work sits entirely inside a laned step (`test-graph` inside `test`).
+#   * a step whose work sits entirely inside a laned step (`engine` inside `test`).
 
 # Dispatched by zfish_fuzz.yml, but through a shell loop variable:
 #   for step in fuzz-board fuzz-tb fuzz-tb-probe; do zig build "$step" --fuzz ...

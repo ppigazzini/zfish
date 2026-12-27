@@ -9,7 +9,6 @@
 //   states           StateList (the fallback root list)
 //   threads          value-initialized ThreadPool buffer (the thread vector)
 //   network          single-node NNUE holder
-//   update_context   inline UpdateContext slot
 //   binary_directory owned slice                     (misc getBinaryDirectory)
 //   cli              argc/argv
 // Keep pos / tt / sharedHists as Zig-side globals (side_pos_storage / side_tt_storage
@@ -28,12 +27,8 @@ const numa = @import("numa");
 // Create threads as a typed ThreadPool through the Allocator interface. Take
 // worker_layout.thread_pool_size (48) as the ThreadPool buffer size.
 //
-// numa_context was the address of a module-static byte -- a non-null identity that was
-// "never dereferenced". Nothing behind it meant the whole NUMA facade HAD to be stubbed:
-// suggestsBindingThreads could only answer a constant, and NumaConfig.fromSystem (built by
-// the unused EngineGraph) was orphaned. So `NumaPolicy auto`, the default, could never
-// bind on any host, and the topology model was dead code. Own a real
-// NumaReplicationContext here instead; the facade now has something to ask.
+// numa_context owns a real NumaReplicationContext: the NumaPolicy decision asks it how many
+// nodes there are.
 fn memberNumaContextNew() ?*numa.NumaReplicationContext {
     const ctx = std.heap.c_allocator.create(numa.NumaReplicationContext) catch return null;
     const cfg = numa.NumaConfig.fromSystem(std.heap.c_allocator) catch {
@@ -58,18 +53,6 @@ fn memberThreadpoolNew() ?*worker_layout.ThreadPool {
 fn loadNetwork(binary_dir: []const u8) void {
     network_port.load(binary_dir, "");
 }
-// Hold updateContext + onVerifyNetwork INLINE in the engine object (stable address
-// for the worker managers / verify emit to bind via accessor), placement-constructed.
-
-/// Reserve the UpdateContext slot. The search emit calls its onUpdateFull/onBestmove
-/// (set by init_search_update_listeners) and binds this slot via the accessor. Take 240 as
-/// a generous upper bound on sizeof(UpdateContext).
-pub const update_context_size: usize = 240;
-/// Reserve the onVerifyNetwork slot; take 64 as a safe upper bound on its size.
-/// Set onVerifyNetwork to print_info_string (interactive) or a no-op (quiet), called
-/// on a network verify message.
-pub const verify_network_fn_size: usize = 64;
-
 /// Define the buffer-resident engine object: `main` allocates a `@sizeOf(EngineObject)`-byte
 /// buffer and reinterprets it as this struct (`fromBuffer`). Keep it a plain Zig struct -- the
 /// buffer is written and read as this same type throughout, so Zig owns the layout; there
@@ -84,8 +67,6 @@ pub const EngineObject = struct {
     /// Say whether a search may have written the TT and the histories since they were last
     /// filled. Only the UCI thread reads or writes it.
     dirty: bool = true,
-    update_context: [update_context_size]u8 align(8) = @splat(0),
-    on_verify_network: [verify_network_fn_size]u8 align(8) = @splat(0),
 
     pub fn fromBuffer(buf: *anyopaque) *EngineObject {
         return @ptrCast(@alignCast(buf));
@@ -117,9 +98,6 @@ pub const EngineObject = struct {
     pub fn ttPtr(self: *EngineObject) *worker_layout.TranspositionTable {
         _ = self;
         return @ptrCast(@alignCast(&side_tt_storage));
-    }
-    pub fn updateContextPtr(self: *const EngineObject) *const anyopaque {
-        return @ptrCast(&self.update_context);
     }
 };
 
@@ -170,10 +148,6 @@ pub fn constructMembers(buf: *anyopaque, argv0: []const u8) bool {
 
     loadNetwork(e.binary_directory orelse "");
 
-    // Rely on the field initializers above to zero the update_context / on_verify_network
-    // slots. The search binds engine_graph's UpdateContext and the verify
-    // emitter reads the empty slot, so no further construction is needed.
-
     return true;
 }
 
@@ -196,8 +170,6 @@ pub fn setCli(buf: *anyopaque, argv: []const [:0]const u8) void {
 /// below} — never both — matching the move handoff lifecycle.
 pub fn destructMembers(buf: *anyopaque) void {
     const e = EngineObject.fromBuffer(buf);
-
-    // Leave update_context / on_verify_network as plain zeroed buffers — no dtor needed.
 
     // Crack the states apart: free the pool's setupStates StateList @8 + the engine `states`
     // slot's StateList, and NULL setupStates@8, before freeing the ThreadPool buffer, so the

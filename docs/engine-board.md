@@ -111,8 +111,8 @@ it rather than taking the min of two counters.
 `@sizeOf(StateInfo) == 232`, `@alignOf(StateInfo) == 8`. These are not cosmetic:
 `src/engine/state/worker_layout.zig` pins the two widths as `position_size` /
 `state_info_size` — the slot widths `setPosition` is handed — and embeds `root_pos` /
-`root_state` as typed fields in the `Worker` block. `src/engine/state/position_storage.zig`
-owns the engine's `pos` member as one aligned, zeroed block, sized with
+`root_state` as typed fields in the `Worker` block. `src/shell/engine/object.zig`
+holds the engine's own position as one aligned, zeroed block, sized with
 `@sizeOf(position_types.Position)` rather than a literal so the block cannot end up
 narrower than the object it holds. `position.zig` re-asserts
 `@sizeOf(Position) <= worker_layout.position_size`;

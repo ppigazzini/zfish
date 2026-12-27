@@ -379,7 +379,6 @@ pub fn resizeThreads(
     threads: *worker_layout.ThreadPool,
     tt: *worker_layout.TranspositionTable,
     shared_hists: *search_driver.SharedHistoriesMap,
-    update_context: *const anyopaque,
 ) !void {
     thread_port.waitForSearchFinished(threads);
 
@@ -396,7 +395,6 @@ pub fn resizeThreads(
         .fromOption(option_port.strByName("NumaPolicy")),
         numa_context,
         shared_state,
-        update_context,
     );
 
     setTtSize(threads, tt, option_port.optionHash());
@@ -418,7 +416,6 @@ pub fn resizeThreadsEngine(engine_ptr: *engine_object.EngineObject) void {
         engine_ptr.threadsPtr(),
         engine_ptr.ttPtr(),
         sharedHistoriesPtr(),
-        engine_ptr.updateContextPtr(),
     ) catch |err| reportThreadPoolFailure(err);
     // The rebuild filled the histories and the TT.
     engine_ptr.dirty = false;

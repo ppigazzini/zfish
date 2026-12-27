@@ -71,7 +71,6 @@ pub const specs = [_]ModuleSpec{
     .{ .name = "network", .path = "src/engine/eval/network.zig" },
     .{ .name = "nnue_misc", .path = "src/engine/eval/nnue_misc.zig" },
     .{ .name = "state_list", .path = "src/engine/board/state_list.zig" },
-    .{ .name = "position_storage", .path = "src/engine/state/position_storage.zig" },
     .{ .name = "page_alloc", .path = "src/engine/state/page_alloc.zig" },
     .{ .name = "option_source", .path = "src/engine/search/option_source.zig" },
     .{ .name = "tb_source", .path = "src/engine/search/tb_source.zig" },
@@ -106,11 +105,10 @@ pub const specs = [_]ModuleSpec{
     .{ .name = "shared_history", .path = "src/engine/search/shared_history.zig" },
     .{ .name = "search_common", .path = "src/engine/search/search_common.zig" },
     .{ .name = "history", .path = "src/engine/search/history.zig" },
-    // Register search_manager and root_move_build as named modules (not path-imported
-    // leaves) so they can be imported by module name from any directory. A path import
-    // (@import("x.zig")) binds a file into its importer's module and directory; naming them
-    // lets their location change without touching the importers.
-    .{ .name = "search_manager", .path = "src/engine/search/search_manager.zig" },
+    // Register root_move_build as a named module (not a path-imported leaf) so it can be
+    // imported by module name from any directory. A path import (@import("x.zig")) binds a
+    // file into its importer's module and directory; naming it lets its location change
+    // without touching the importers.
     .{ .name = "root_move_build", .path = "src/engine/search/root_move_build.zig" },
     .{ .name = "tb_extend_source", .path = "src/engine/search/tb_extend_source.zig" },
     .{ .name = "tb_extend", .path = "src/engine/search/tb_extend.zig" },
@@ -119,8 +117,6 @@ pub const specs = [_]ModuleSpec{
 pub const Edge = struct { from: []const u8, imp: []const u8, to: []const u8 };
 
 pub const edges = [_]Edge{
-    // Wire the import edges for the standalone named modules search_manager and root_move_build.
-    .{ .from = "engine", .imp = "search_manager", .to = "search_manager" },
     // Construct the engine-zone Worker fields in worker_construct (moved out of shell; imports
     // only engine modules). main.zig + the headless search helper both drive it.
     .{ .from = "worker_construct", .imp = "worker_layout", .to = "worker_layout" },
@@ -414,8 +410,6 @@ pub const edges = [_]Edge{
     .{ .from = "thread", .imp = "numa", .to = "numa" },
     .{ .from = "engine", .imp = "tt", .to = "tt" },
     .{ .from = "engine", .imp = "state_list", .to = "state_list" },
-    .{ .from = "position_storage", .imp = "position_types", .to = "position_types" },
-    .{ .from = "engine", .imp = "position_storage", .to = "position_storage" },
     .{ .from = "engine", .imp = "network", .to = "network" },
     .{ .from = "engine", .imp = "nnue_accumulator", .to = "nnue_accumulator" },
     .{ .from = "engine", .imp = "evaluate", .to = "evaluate" },

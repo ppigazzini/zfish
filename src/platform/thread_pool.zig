@@ -139,7 +139,6 @@ pub const Pool = struct {
 
 const WorkerBuildCtx = struct {
     shared_state: ?*anyopaque,
-    update_context: ?*const anyopaque,
     total: usize,
 };
 
@@ -148,10 +147,9 @@ const WorkerBuildCtx = struct {
 pub fn set(
     pool: *worker_layout.ThreadPool,
     shared_state: *anyopaque,
-    update_context: *const anyopaque,
     count: usize,
 ) !void {
-    var bctx = WorkerBuildCtx{ .shared_state = shared_state, .update_context = update_context, .total = count };
+    var bctx = WorkerBuildCtx{ .shared_state = shared_state, .total = count };
     var p: Pool = .init(std.heap.c_allocator, @ptrCast(pool));
     // Propagate the OOM / thread-spawn error to the engine's resize boundary
     // instead of panicking here (the caller reconfigure -> resizeThreads is now !void).

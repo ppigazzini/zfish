@@ -31,7 +31,6 @@ the engine object that owns the run. It is the top zone — it may import `engin
 | `engine.zig` | the *face*: one flat `engine.` namespace re-exporting the `engine/` leaves and the session driver |
 | `engine/session.zig` | the *driver*: `initBody`, on-change dispatch, position setup, the `go` entry, the reconfigure chain, the live `SharedState` |
 | `engine/object.zig` | the buffer-resident `EngineObject`: the owned members, `constructMembers`/`destructMembers`, the side position/TT storage |
-| `engine/graph.zig` | `EngineGraph`, the typed assembly node — force-compiled so its layout asserts are build-verified |
 | `engine/control.zig` | TT resize/clear, ponderhit, search-clear, hashfull, stop, wait-for-search |
 | `engine/options.zig` | the `add{String,Check,Spin,Button}Option` registration helpers |
 | `engine/nnue.zig` | the net lifecycle: `requireNetworkLoaded`, `verifyNetwork`, load, save |
@@ -221,8 +220,6 @@ never a byte offset.
 | `threads` | the `ThreadPool` |
 | `binary_directory` | owned `[]u8`; the net load resolves against it |
 | `cli_args` | the process argv as `[]const [:0]const u8`, owned by `main`'s arg iterator |
-| `update_context` | inline byte-array slot the search binds for the main thread's manager |
-| `on_verify_network` | inline byte-array slot holding the network-verify callback |
 
 Position, TT, and the shared-histories map are file-scope side storage whose accessors
 ignore the engine pointer — the object does not own them. `constructMembers` builds the
@@ -250,12 +247,6 @@ the search, rebuilds the live `SharedState` from the threads/TT/shared-histories
 handles, reconfigures the pool, sizes the TT from the `Hash` option, and replicates the
 network. It is the one place a thread-pool OOM or spawn failure is handled; the pool it
 drives is described in [multithreading.md](multithreading.md).
-
-`engine/graph.zig` states the same object graph as a fully typed `EngineGraph` — every
-slot a concrete member owning its type, vtable-free and callback-free, with its own
-`sharedState`. `network` is an `opaque {}` handle, which is a distinct
-type the compiler checks, not an erasure. `engine.zig` force-compiles it so its layout asserts are build-verified
-rather than dead source; the live path builds its `SharedState` in the driver.
 
 ## Bench
 

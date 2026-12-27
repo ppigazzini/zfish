@@ -38,7 +38,6 @@ comptime {
     _ = @import("position_lifecycle");
     _ = @import("position_query");
     _ = @import("position_snapshot");
-    _ = @import("position_storage");
     _ = @import("position_types");
     _ = @import("repetition");
     _ = @import("root_move");
@@ -53,7 +52,6 @@ comptime {
     _ = @import("search_driver");
     _ = @import("search_emit");
     _ = @import("search_id");
-    _ = @import("search_manager");
     _ = @import("search_setup");
     _ = @import("search_timing");
     _ = @import("search_types");

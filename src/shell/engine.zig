@@ -101,11 +101,7 @@ pub const resizeThreads = session.resizeThreads;
 pub const resizeThreadsEngine = session.resizeThreadsEngine;
 pub const flipEngine = session.flipEngine;
 
-// Force-compile the self-contained engine-graph leaf nodes so their layout asserts
-// (RootMove 552B, the search-manager dispatch, the SharedState bundle) are build-verified
-// rather than dead source. Note these are the vtable-free, callback-free engine-graph nodes.
+// Compile root_move's layout asserts into the engine.
 comptime {
-    _ = @import("engine/graph.zig");
-    _ = @import("search_manager");
     _ = @import("root_move");
 }

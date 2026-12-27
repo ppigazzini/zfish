@@ -54,7 +54,6 @@ returned tier name to its feature set and macros.
 | `parity` | The full gate battery (see below). |
 | `parity-portable` | The OS-independent subset of `parity` — what the Windows and macOS lanes run. |
 | `test` | Run the Zig unit tests. |
-| `test-graph` | Run the native-graph (cut) unit tests. |
 | `engine` | Build + test the engine module graph headless (no platform/shell). |
 | `fuzz` | Run all three coverage-guided fuzz targets — the board/eval/search set, the Syzygy file parse, and that parse through a probe. Fine as a smoke; **for `--fuzz`, prefer the per-target steps below**, since one session cannot start more than `cpu_count - 2` of them. |
 | `fuzz-board`, `fuzz-tb`, `fuzz-tb-probe` | The same three targets, one artifact each, so `--fuzz` gives each its own single-worker session and no target can be starved of an async slot. |
@@ -477,7 +476,7 @@ excuse with no reason fails, because an excuse is an argument and not a name. Tw
 *derived* rather than excused, so nobody has to maintain a claim for them: `<gate>-update` is
 accounted for by its base gate being laned (the regeneration half of a documented pair, which
 must never run in CI and now refuses by default), and a step whose work sits entirely inside a
-laned step is covered by it — `test-graph` inside `test` is the worked example.
+laned step is covered by it — `engine` inside `test` is the worked example.
 
 **What it cannot do**, stated here because a gate that does not name its own blind spot gets
 read as covering more than it does: it proves a step is *dispatched*, never that the check

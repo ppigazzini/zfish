@@ -29,7 +29,7 @@ pub const Classified = struct {
     in_aggregate: bool,
     /// Other top-level steps whose graph already does all of this step's work.
     ///
-    /// `test-graph` is the case that forced this field. Its work sits entirely inside
+    /// `engine` is the worked example. Its work sits entirely inside
     /// `test`, which CI runs -- so it IS covered, but only the tool knows CI runs `test`,
     /// and only the build script knows `test` subsumes it. Emitting the containment lets
     /// each half answer the part it can see, instead of the build script guessing at CI or

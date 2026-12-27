@@ -8,7 +8,7 @@
 //   pawn element count  = threadCount * PAWN_HISTORY_BASE_SIZE
 // and the two index masks are (count - 1) (counts are powers of two, used as `key &
 // mask`). Hold the COUNT logic only here — pure usize math, no allocation — so
-// it unit-tests in `zig build test-graph` and is shared by the construction
+// it unit-tests in `zig build test` and is shared by the construction
 // (board/position.zig constructSharedHistories) and the verifySizes check below.
 //
 // Validate the element BYTE sizes (@sizeOf([2]CorrectionBundle), the 1024-int16 pawn page)

@@ -188,8 +188,8 @@ sizing wiring above is real.
 `numa/replication.zig` is the replica registry. `NumaReplicationContext` owns a
 `NumaConfig` and tracks `NumaReplicatedBase` hooks — a plain function pointer
 embedded in each replicated wrapper, no vtable. `setNumaConfig` swaps the config and
-notifies every tracked object to re-replicate. The registry is exercised by the typed
-`src/shell/engine/graph.zig` model and its unit tests. `EngineObject` owns the live
+notifies every tracked object to re-replicate. Nothing attaches to the registry yet: only
+its own unit tests do. `EngineObject` owns the live
 `NumaReplicationContext`: `constructMembers` builds one over `NumaConfig.fromSystem`, and the
 teardown `deinit`s and frees it. See [multithreading.md](multithreading.md).
 

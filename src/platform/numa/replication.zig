@@ -4,8 +4,7 @@
 // notify each to re-replicate. Embed NumaReplicatedBase as the registry hook in
 // every replicated wrapper -- it stores a function pointer (no vtable).
 //
-// Serve as the EngineGraph's `numaContext` member, and unit-test it here in
-// isolation.
+// Serve as the engine object's `numa_context` member, and unit-test it here in isolation.
 
 const std = @import("std");
 const NumaConfig = @import("config.zig").NumaConfig;

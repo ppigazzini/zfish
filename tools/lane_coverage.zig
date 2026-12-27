@@ -284,7 +284,7 @@ pub fn main(init: std.process.Init) !void {
     }
 
     // --- propagate: a step subsumed by a laned step is laned --------------------------
-    // `test-graph` is the worked example: nothing dispatches it, but `test` -- which the
+    // `engine` is the worked example: nothing dispatches it, but `test` -- which the
     // parity workflow runs twice -- already does all of its work, so it is covered in fact.
     // Iterate to a fixpoint rather than one pass: containment chains, and a single pass
     // would settle on whichever order the hash map happened to yield.

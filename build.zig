@@ -140,18 +140,15 @@ pub fn build(b: *std.Build) void {
     // Hold the bench positions (Defaults) and benchmark-command games (BenchmarkPositions)
     // as Zig arrays in benchmark.zig. Fetch the only external artifact, the NNUE net,
     // into resources/.
-    // Keep StateList in its own module so engine_graph.zig can hold it as a typed member.
+    // Keep StateList in its own module so the engine object can hold it as a typed member.
     // Own the numaContext member as NumaConfig.
     // Own the `numa_context` member as NumaReplicationContext.
-    // Own the `pos` member's 1032B block as PositionStorage.
     // Size the `shared_histories` member as SharedHistories (pure count logic).
     // Provide the `sharedHists` member type as the sharedHists map container, instantiated in
     // position.zig with the real SharedHistories.
     // Hold the `network` member as the network holder (LazyNumaReplicated<Network> shape +
     // replica-count shadow verifier).
 
-    // Compile the engine graph (engine_graph.zig) via the engine module: it
-    // binds the ThreadPool and TranspositionTable.
     exe.root_module.addImport("runtime_hooks", mods.get("runtime_hooks").?);
     exe.root_module.addImport("time_source", mods.get("time_source").?);
     exe.root_module.addImport("tb_extend_source", mods.get("tb_extend_source").?);

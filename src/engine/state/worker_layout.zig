@@ -186,7 +186,6 @@ pub const SearchManager = struct {
     best_previous_average_score: i32 = 0,
     stop_on_ponderhit: u8 = 0, // bool
     id: usize = 0,
-    updates: ?*const anyopaque = null, // pointer to a const UpdateContext
 
     /// Forget the previous game: the first two decide how long its first move thinks.
     pub fn clear(self: *SearchManager) void {

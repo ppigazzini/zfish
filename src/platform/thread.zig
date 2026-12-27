@@ -54,11 +54,6 @@ comptime {
     _ = &thread_runtime.ThreadRuntime.runCustomJob;
     _ = &thread_runtime.ThreadRuntime.waitForSearchFinished;
     _ = &thread_runtime.ThreadRuntime.deinit;
-    _ = &thread_runtime.ThreadPool.set;
-    _ = &thread_runtime.ThreadPool.clear;
-    _ = &thread_runtime.ThreadPool.runOnThread;
-    _ = &thread_runtime.ThreadPool.waitForSearchFinished;
-    _ = &thread_runtime.ThreadPool.setStop;
 }
 
 pub const ByteView = struct {
@@ -195,7 +190,6 @@ pub fn reconfigure(
     policy: numa.BindPolicy,
     numa_config: *const numa.NumaReplicationContext,
     shared_state: *const anyopaque,
-    update_context: *const anyopaque,
 ) !void {
     if (pool.numThreads() > 0) {
         waitMainThread(pool);
@@ -258,7 +252,6 @@ pub fn reconfigure(
     try thread_pool.set(
         pool,
         @constCast(shared_state),
-        update_context,
         requested,
     );
 

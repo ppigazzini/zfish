@@ -42,31 +42,6 @@ pub fn register(ctx: Context) void {
     const cov_idx = ctx.cov_idx;
     const engine_step = ctx.engine_step;
 
-    // Run the EngineGraph + member-module unit tests (construction,
-    // lifetime, SharedState binding) with their module deps. `zig build test-graph`.
-    const graph_test = b.addTest(.{
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("src/shell/engine/graph.zig"),
-            .target = target,
-            .optimize = optimize,
-        }),
-    });
-    graph_test.root_module.addImport("thread", mods.get("thread").?);
-    graph_test.root_module.addImport("tt", mods.get("tt").?);
-    graph_test.root_module.addImport("shared_state", mods.get("shared_state").?);
-    graph_test.root_module.addImport("state_list", mods.get("state_list").?);
-    graph_test.root_module.addImport("numa", mods.get("numa").?);
-    graph_test.root_module.addImport("position_storage", mods.get("position_storage").?);
-    // Add the search_manager dependency explicitly: engine_graph.zig imports it by name, but this
-    // standalone test builds it as a fresh root module (outside the module-edge table).
-    graph_test.root_module.addImport("search_manager", mods.get("search_manager").?);
-    // Same reason: graph.zig names the concrete types of its options / network /
-    // shared_histories members, so this root needs their modules too.
-    graph_test.root_module.addImport("option", mods.get("option").?);
-    graph_test.root_module.addImport("network", mods.get("network").?);
-    graph_test.root_module.addImport("shared_history", mods.get("shared_history").?);
-    const graph_test_step = b.step("test-graph", "Run the native-graph (cut) unit tests");
-    addTestRun(b, graph_test_step, graph_test, cov_dir, cov_idx);
     // Test the sharedHists map container (std-only generic) with a mock
     // entry. board/position.zig instantiates it with the real SharedHistories.
     const sh_map_test = b.addTest(.{
@@ -76,22 +51,20 @@ pub fn register(ctx: Context) void {
             .optimize = optimize,
         }),
     });
-    addTestRun(b, graph_test_step, sh_map_test, cov_dir, cov_idx);
 
     // Keep network free of a position import: its two Position field reads go through the
     // leaf worker_layout, which frees position -> network for the direct eval call below.
 
     // Run the in-tree `test {}` blocks of every named module that has them as the
     // aggregate unit-test step, reusing the already-wired modules so their
-    // imports resolve, plus the engine-graph tests. Mind the reachability
+    // imports resolve, plus the map container above. Mind the reachability
     // caveat: tests in a path-imported sub-file run only when a module built here
     // imports it; a file with no test-reachable importer is not yet covered.
     const test_step = b.step("test", "Run the Zig unit tests");
-    test_step.dependOn(graph_test_step);
+    addTestRun(b, test_step, sh_map_test, cov_dir, cov_idx);
     // Compile + test the engine graph standalone too (the headless invariant).
     test_step.dependOn(engine_step);
     inline for (.{
-        mods.get("position_storage").?,
         mods.get("state_list").?,
         mods.get("time_source").?,
         mods.get("search_timing").?,
@@ -266,7 +239,6 @@ pub fn register(ctx: Context) void {
         "src/engine/board/fen.zig",
         "src/engine/board/board_core.zig",
         "src/engine/state/root_move.zig",
-        "src/engine/search/search_manager.zig",
         "src/engine/state/shared_state.zig",
         "src/shell/debug_counters.zig",
         "src/shell/bench_positions.zig",
