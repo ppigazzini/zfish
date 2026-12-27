@@ -80,9 +80,9 @@ pub fn requireNetworkLoaded(engine_ptr: *engine_object.EngineObject) void {
 /// Upstream says `Shared memory.` where it maps the weights through shm. zfish has no mapping
 /// shared between processes, so its copies are `Local memory.`: the count and the shape of the
 /// lines are upstream's, the word is this engine's own.
-fn printNetworkReplicaStatus(numa_context: *const numa.NumaReplicationContext) void {
+fn printNetworkReplicaStatus(numa_config: *const numa.NumaConfig) void {
     var buf: [64]u8 = undefined;
-    for (0..numa.configNodeCount(numa_context)) |node| {
+    for (0..numa.nodeCount(numa_config)) |node| {
         const status = if (network_port.isOnNode(node)) "Local memory." else "No allocation.";
         printInfoString(std.mem.print(&buf, "Network replica {d}: {s}", .{ node + 1, status }) catch unreachable);
     }
@@ -97,7 +97,7 @@ pub fn verifyNetwork(engine_ptr: *engine_object.EngineObject) void {
         // Follow onVerifyNetwork: interactive -> print as "info string ..."; quiet -> no-op.
         if (!uci_output.isQuiet()) {
             printInfoString(message);
-            printNetworkReplicaStatus(engine_ptr.numaContextPtr());
+            printNetworkReplicaStatus(engine_ptr.numaConfigPtr());
         }
     }
 

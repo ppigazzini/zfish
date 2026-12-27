@@ -152,7 +152,7 @@ pub const Pool = struct {
 
 /// Name the topology a pool binds under, and the node of each of its threads.
 pub const Binding = struct {
-    context: *const numa.NumaReplicationContext,
+    context: *const numa.NumaConfig,
     nodes: []const usize,
 };
 

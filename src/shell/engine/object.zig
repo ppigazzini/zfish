@@ -5,10 +5,9 @@
 // object it points at, so member teardown is explicit and ordered here.
 //
 // Members:
-//   numa_context     *NumaReplicationContext (owns the NumaConfig + replica registry)
+//   numa_config      *NumaConfig (the topology the pool runs on)
 //   states           StateList (the fallback root list)
 //   threads          value-initialized ThreadPool buffer (the thread vector)
-//   network          single-node NNUE holder
 //   binary_directory owned slice                     (misc getBinaryDirectory)
 //   cli              argc/argv
 // Keep pos / tt / sharedHists as Zig-side globals (side_pos_storage / side_tt_storage
@@ -27,16 +26,14 @@ const numa = @import("numa");
 // Create threads as a typed ThreadPool through the Allocator interface. Take
 // worker_layout.thread_pool_size (48) as the ThreadPool buffer size.
 //
-// numa_context owns a real NumaReplicationContext: the NumaPolicy decision asks it how many
-// nodes there are.
-fn memberNumaContextNew() ?*numa.NumaReplicationContext {
-    const ctx = std.heap.c_allocator.create(numa.NumaReplicationContext) catch return null;
-    const cfg = numa.systemTopology(std.heap.c_allocator, .respect) catch {
-        std.heap.c_allocator.destroy(ctx);
+// numa_config is the topology NumaPolicy selects and the pool is built over.
+fn memberNumaConfigNew() ?*numa.NumaConfig {
+    const cfg = std.heap.c_allocator.create(numa.NumaConfig) catch return null;
+    cfg.* = numa.systemTopology(std.heap.c_allocator, .respect) catch {
+        std.heap.c_allocator.destroy(cfg);
         return null;
     };
-    ctx.* = numa.NumaReplicationContext.init(std.heap.c_allocator, cfg);
-    return @ptrCast(ctx);
+    return cfg;
 }
 fn memberThreadpoolNew() ?*worker_layout.ThreadPool {
     // Create a typed, default-initialized ThreadPool via the Allocator interface. @sizeOf ==
@@ -59,7 +56,7 @@ fn loadNetwork(binary_dir: []const u8) void {
 /// is no C-ABI or cross-language contract that would need `extern`. Reach every access below
 /// through a typed member accessor, never a byte offset.
 pub const EngineObject = struct {
-    numa_context: ?*numa.NumaReplicationContext = null,
+    numa_config: ?*numa.NumaConfig = null,
     states: ?*state_list_port.StateList = null,
     threads: ?*worker_layout.ThreadPool = null,
     binary_directory: ?[]u8 = null,
@@ -84,8 +81,8 @@ pub const EngineObject = struct {
     pub fn cliArgs(self: *const EngineObject) []const [:0]const u8 {
         return self.cli_args;
     }
-    pub fn numaContextPtr(self: *EngineObject) *numa.NumaReplicationContext {
-        return self.numa_context.?;
+    pub fn numaConfigPtr(self: *EngineObject) *numa.NumaConfig {
+        return self.numa_config.?;
     }
     pub fn statesSlotPtr(self: *EngineObject) *?*state_list_port.StateList {
         return &self.states;
@@ -127,9 +124,8 @@ pub fn sideTtReset() void {
 }
 
 /// Allocate + assemble the engine's heap members into the buffer (binaryDirectory,
-/// numaContext, states, options, threads, network), in dependency order: numaContext
-/// before network (network captures it), binaryDirectory before network
-/// (get_default_network reads it). Run the post-member work (option registration, start
+/// numa_config, states, threads, network), in dependency order: binaryDirectory before
+/// network (the load searches it). Run the post-member work (option registration, start
 /// position, thread/worker sizing) after this, in init_body.
 ///
 /// Return false on any allocation failure (caller aborts loudly — startup only).
@@ -140,7 +136,7 @@ pub fn constructMembers(buf: *anyopaque, argv0: []const u8) bool {
     // Set binaryDirectory (an owned slice) — get_default_network loads the .nnue from it.
     e.binary_directory = misc_port.getBinaryDirectory(std.heap.c_allocator, argv0);
 
-    e.numa_context = memberNumaContextNew() orelse return false;
+    e.numa_config = memberNumaConfigNew() orelse return false;
     // Build the states slot: a StateList (the fallback root list).
     const states_list = std.heap.c_allocator.create(state_list_port.StateList) catch return false;
     states_list.* = state_list_port.StateList.init(std.heap.c_allocator) catch {
@@ -165,10 +161,9 @@ pub fn setCli(buf: *anyopaque, argv: []const [:0]const u8) void {
 /// (main.zig destruct_at) runs the thread teardown first: clear nulls the pool's
 /// threads vector, and releasePendingStateSlot frees `states` if it was
 /// never moved into pool.setupStates. Then:
-///   - free network  (the single-node NNUE holder handle; references numa, so first)
 ///   - free threads   (setupStates is freed by the block below, not by a dtor)
 ///   - free options
-///   - free numa_context
+///   - free numa_config
 ///   - free  binary_directory
 /// Free states by EXACTLY ONE of {release_pending_state_slot, the setupStates block
 /// below} — never both — matching the move handoff lifecycle.
@@ -196,12 +191,11 @@ pub fn destructMembers(buf: *anyopaque) void {
     // Free threads through the same interface -- it was allocator.create'd.
     if (e.threads) |t| std.heap.c_allocator.destroy(t);
     e.threads = null;
-    if (e.numa_context) |raw| {
-        const ctx: *numa.NumaReplicationContext = @ptrCast(@alignCast(raw));
-        ctx.deinit(); // frees the NumaConfig + the replica registry
-        std.heap.c_allocator.destroy(ctx);
+    if (e.numa_config) |cfg| {
+        cfg.deinit();
+        std.heap.c_allocator.destroy(cfg);
     }
-    e.numa_context = null;
+    e.numa_config = null;
     if (e.binary_directory) |bd| std.heap.c_allocator.free(bd);
     e.binary_directory = null;
 }

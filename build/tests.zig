@@ -82,7 +82,7 @@ pub fn register(ctx: Context) void {
         addTestRun(b, test_step, unit_test, cov_dir, cov_idx);
     }
     // Cover the NUMA surface: numa.zig (configString uses c_allocator -> needs libc) plus the
-    // config + replication types it owns via platform/numa/ (path-imported, same module),
+    // config, policy and system readers it owns via platform/numa/ (path-imported, same module),
     // so this one test covers the whole numa cluster.
     const numa_test = b.addTest(.{
         .root_module = b.createModule(.{

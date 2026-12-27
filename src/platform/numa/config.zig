@@ -1,4 +1,4 @@
-// Model the NUMA topology the engine's numaContext holds: a
+// Model the NUMA topology the pool is built over: a
 // list of NUMA nodes, each an ascending, unique set of CPU indices, plus a
 // cpu->node index and the customAffinity flag.
 //

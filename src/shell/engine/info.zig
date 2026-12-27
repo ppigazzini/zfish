@@ -17,7 +17,7 @@ const formatThreadAllocation = engine_infofmt.formatThreadAllocation;
 
 pub fn threadBindingInformation(
     gpa: std.mem.Allocator,
-    numa_context: *const numa.NumaReplicationContext,
+    numa_config: *const numa.NumaConfig,
     threads: *worker_layout.ThreadPool,
 ) ?[]u8 {
     const bound_count = threads.boundCount();
@@ -25,7 +25,7 @@ pub fn threadBindingInformation(
         return allocMessage(gpa, "", .{});
 
     const allocator = gpa;
-    const node_count = numa.contextNodeCount(numa_context);
+    const node_count = numa.nodeCount(numa_config);
 
     const counts = allocator.alloc(usize, node_count) catch return null;
     defer allocator.free(counts);
@@ -45,7 +45,7 @@ pub fn threadBindingInformation(
     while (index < node_count) : (index += 1) {
         pairs[index] = .{
             .current = counts[index],
-            .total = numa.contextCpusInNode(numa_context, index),
+            .total = numa.cpusInNode(numa_config, index),
         };
     }
 
@@ -54,10 +54,10 @@ pub fn threadBindingInformation(
 
 pub fn threadAllocationInformation(
     gpa: std.mem.Allocator,
-    numa_context: *const numa.NumaReplicationContext,
+    numa_config: *const numa.NumaConfig,
     threads: *worker_layout.ThreadPool,
 ) ?[]u8 {
-    const binding = threadBindingInformation(gpa, numa_context, threads) orelse return null;
+    const binding = threadBindingInformation(gpa, numa_config, threads) orelse return null;
     defer gpa.free(binding);
 
     return formatThreadAllocation(gpa, threads.numThreads(), binding);
@@ -68,7 +68,7 @@ pub fn threadAllocationInformation(
 const engine_gpa = std.heap.c_allocator;
 
 pub fn numaConfigStringEngine(engine_ptr: *engine_object.EngineObject) ?[]u8 {
-    return numa.contextConfigString(engine_ptr.numaContextPtr(), engine_gpa);
+    return numa.configString(engine_ptr.numaConfigPtr(), engine_gpa);
 }
 
 pub fn numaConfigInformationEngine(engine_ptr: *engine_object.EngineObject) ?[]u8 {
@@ -80,7 +80,7 @@ pub fn numaConfigInformationEngine(engine_ptr: *engine_object.EngineObject) ?[]u
 pub fn threadBindingInformationEngine(engine_ptr: *engine_object.EngineObject) ?[]u8 {
     return threadBindingInformation(
         engine_gpa,
-        engine_ptr.numaContextPtr(),
+        engine_ptr.numaConfigPtr(),
         engine_ptr.threadsPtr(),
     );
 }
@@ -88,7 +88,7 @@ pub fn threadBindingInformationEngine(engine_ptr: *engine_object.EngineObject) ?
 pub fn threadAllocationInformationEngine(engine_ptr: *engine_object.EngineObject) ?[]u8 {
     return threadAllocationInformation(
         engine_gpa,
-        engine_ptr.numaContextPtr(),
+        engine_ptr.numaConfigPtr(),
         engine_ptr.threadsPtr(),
     );
 }

@@ -72,7 +72,7 @@ pub const script_gates = [_]ScriptGate{
     // the code moves under them: a hostile audit found a path pointing at a split-away module,
     // the bench anchor quoted as 2067208 in five places while build.zig said otherwise, and link
     // targets that broke on a renumber. All three are mechanical, and all three shipped because
-    // nothing checked. This does NOT check whether a sentence is true -- "numa_context is a
+    // nothing checked. This does NOT check whether a sentence is true -- "numa_config is a
     // never-dereferenced stub handle" parsed, linked, and was false for weeks; only reading the
     // code finds that. It buys the cheap half so review can spend attention on the expensive half.
     // Watch the compiler refuse the mistakes docs/type-design.md says are unrepresentable.

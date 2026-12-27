@@ -360,15 +360,15 @@ pub fn goEngine(engine_ptr: *engine_object.EngineObject, limits_ptr: *const work
 /// resizing the threads, so the previous topology stays live. This returned void and
 /// resized unconditionally, so an unparseable policy silently became a binding policy.
 pub fn setNumaConfigFromOptionEngine(engine_ptr: *engine_object.EngineObject, option_text: []const u8) bool {
-    const numa_context = engine_ptr.numaContextPtr();
+    const numa_config = engine_ptr.numaConfigPtr();
 
     if (std.mem.eql(u8, option_text, "auto") or std.mem.eql(u8, option_text, "system")) {
-        numa.contextSetSystem(numa_context);
+        numa.setSystem(numa_config);
     } else if (std.mem.eql(u8, option_text, "hardware")) {
-        numa.contextSetHardware(numa_context);
+        numa.setHardware(numa_config);
     } else if (std.mem.eql(u8, option_text, "none")) {
-        numa.contextSetNone(numa_context);
-    } else if (!numa.setFromString(numa_context, option_text.ptr, option_text.len)) {
+        numa.setNone(numa_config);
+    } else if (!numa.setFromString(numa_config, option_text.ptr, option_text.len)) {
         return false; // reject: keep the previous config, do not resize
     }
 
@@ -378,7 +378,7 @@ pub fn setNumaConfigFromOptionEngine(engine_ptr: *engine_object.EngineObject, op
 }
 
 pub fn resizeThreads(
-    numa_context: *const numa.NumaReplicationContext,
+    numa_config: *const numa.NumaConfig,
     threads: *worker_layout.ThreadPool,
     tt: *worker_layout.TranspositionTable,
     shared_hists: *search_driver.SharedHistoriesMap,
@@ -397,7 +397,7 @@ pub fn resizeThreads(
         threads,
         option_port.optionThreads(),
         policy,
-        numa_context,
+        numa_config,
         shared_state,
     );
 
@@ -415,7 +415,7 @@ pub fn resizeThreadsEngine(engine_ptr: *engine_object.EngineObject) void {
     // memory arrive at the same abort with the same "OOM" text, so the one message the
     // operator sees names the wrong thing half the time.
     resizeThreads(
-        engine_ptr.numaContextPtr(),
+        engine_ptr.numaConfigPtr(),
         engine_ptr.threadsPtr(),
         engine_ptr.ttPtr(),
         sharedHistoriesPtr(),

@@ -13,7 +13,7 @@
 #   * link targets broke silently when the doc set was renumbered.
 # Each is mechanical. Each shipped anyway, because nothing checked.
 #
-# NOT checked, deliberately: whether a sentence is true. "numa_context is a never-dereferenced
+# NOT checked, deliberately: whether a sentence is true. "numa_config is a never-dereferenced
 # stub handle" parses fine, links fine, and was false for weeks. No grep finds that -- only
 # reading the code does. This gate buys the cheap half so a reviewer can spend attention on
 # the expensive half.

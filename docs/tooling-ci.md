@@ -332,7 +332,7 @@ documents the tool that writes it. That exemption is a hole with a shape: a dead
 path is not checked by anything. Outside a git checkout the gate says so on stdout and falls
 back to the filesystem.
 
-It does **not** check whether a sentence is true, and cannot: *"numa_context is a
+It does **not** check whether a sentence is true, and cannot: *"numa_config is a
 never-dereferenced stub handle"* parsed, linked, and was false for weeks. Only reading the
 code finds that. The gate buys the cheap half so review can spend its attention on the
 expensive half.

@@ -185,7 +185,7 @@ pub fn reconfigure(
     pool: *worker_layout.ThreadPool,
     requested: usize,
     policy: numa.BindPolicy,
-    numa_config: *const numa.NumaReplicationContext,
+    numa_config: *const numa.NumaConfig,
     shared_state: *const anyopaque,
 ) !void {
     if (pool.numThreads() > 0) {
@@ -215,7 +215,7 @@ pub fn reconfigure(
         );
     }
 
-    const node_count = @max(numa.configNodeCount(numa_config), @as(usize, 1));
+    const node_count = @max(numa.nodeCount(numa_config), @as(usize, 1));
     const threads_per_node = try allocator.alloc(usize, node_count);
     defer allocator.free(threads_per_node);
     @memset(threads_per_node, 0);

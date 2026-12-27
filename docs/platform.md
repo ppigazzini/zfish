@@ -23,7 +23,6 @@ For the zones and the module graph, see [architecture.md](architecture.md).
 | `numa/policy.zig` | `parse` — the `NumaPolicy` string reader, over `str_to_size_t`'s rule |
 | `numa/system.zig` | `topology` — the host's nodes, cut into L3 bundles; `systemNodes`, the nodes alone; `singleNode` |
 | `numa/affinity.zig` | the calls that confine a thread to a CPU set and read the process's own |
-| `numa/replication.zig` | `NumaReplicationContext` / `NumaReplicatedBase`: the replica registry |
 | `tablebase.zig` | the Syzygy facade the engine's `tb_source` seam binds to |
 | `syzygy/tables.zig` | file discovery: scan `SyzygyPath`, count `.rtbw`/`.rtbz`, report cardinality |
 | `syzygy/registry.zig` | material key → `TBTable`, the record itself, and the arena — everything derived from the material configuration, and nothing a file said |
@@ -143,14 +142,14 @@ headless engine build allocates correctly and loses only the huge pages.
 ## NUMA
 
 `numa.zig` is the topology surface, and it delegates: every function takes the typed
-`*NumaReplicationContext` that owns the `NumaConfig` and asks it.
-`suggestsBindingThreads` evaluates the real rule, `configNodeCount` and `contextCpusInNode`
+`*NumaConfig` the engine object owns and asks it.
+`suggestsBindingThreads` evaluates the real rule, `nodeCount` and `cpusInNode`
 report the config's node count and per-node CPU count, `distributeThreadsAmongNodes` calls
-`NumaConfig.distributeThreads`, and `contextSetSystem`/`Hardware`/`None` plus `setFromString`
-install a new topology through `setNumaConfig` (which re-notifies replicated objects).
+`NumaConfig.distributeThreads`, and `setSystem`/`Hardware`/`None` plus `setFromString`
+install a new topology, which the resize that follows builds the pool over.
 `setFromString` returns whether the string parsed: an unparseable `NumaPolicy` is refused and
 the previous config stays live, matching upstream.
-`contextConfigString` renders the live topology — the config, not the affinity mask, because
+`configString` renders the live topology — the config, not the affinity mask, because
 once a `NumaPolicy` string installs a topology the mask no longer describes what the engine
 runs on. It is what the engine reports as `Available processors`.
 
@@ -196,13 +195,8 @@ and a process confined through CPU sets rather than `SetProcessAffinityMask` is 
 unconfined. No lane runs a host with two nodes: the readers are unit-tested against described
 hosts, and `parity-numa` drives real pools over nodes the policy string names.
 
-`numa/replication.zig` is the replica registry. `NumaReplicationContext` owns a
-`NumaConfig` and tracks `NumaReplicatedBase` hooks — a plain function pointer
-embedded in each replicated wrapper, no vtable. `setNumaConfig` swaps the config and
-notifies every tracked object to re-replicate. Nothing attaches to the registry yet: only
-its own unit tests do. `EngineObject` owns the live
-`NumaReplicationContext`: `constructMembers` builds one over `systemTopology(.respect)`, and the
-teardown `deinit`s and frees it. See [multithreading.md](multithreading.md).
+What each node holds of its own, the history bank and the copy of the net, belongs to the pool:
+see [multithreading.md](multithreading.md#numa).
 
 ## Tablebases
 

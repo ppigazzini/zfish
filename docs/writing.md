@@ -287,7 +287,7 @@ a gate on one machine, and it belongs in the gates block where a reader can re-r
 
 ### It cannot tell you a sentence is false
 
-*"`numa_context` is a never-dereferenced stub
+*"`numa_config` is a never-dereferenced stub
 handle"* parsed, linked, named no dead path — and was false for weeks, because the code had
 moved and the prose had not. The gate buys the mechanical half so review can spend its
 attention on the half that needs a reader.
