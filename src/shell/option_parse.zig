@@ -44,31 +44,26 @@ fn parseSetOptionAlloc(allocator: std.mem.Allocator, input: []const u8) !ParsedS
 
     var name: std.ArrayList(u8) = .empty;
     defer name.deinit(allocator);
-    var value: std.ArrayList(u8) = .empty;
-    defer value.deinit(allocator);
 
-    var in_value = false;
     while (token_iter.next()) |token| {
         // Case-sensitive, and checked at EVERY name position -- upstream's name loop runs
-        // `while (is >> token && token != "value")`. Everything after the first "value"
-        // belongs to the value, including a further "value" token.
-        if (!in_value and std.mem.eql(u8, token, "value")) {
-            in_value = true;
-            continue;
+        // `while (is >> token && token != "value")`.
+        if (std.mem.eql(u8, token, "value")) break;
+        if (name.items.len != 0) {
+            try name.append(allocator, ' ');
         }
-
-        const target = if (in_value) &value else &name;
-        if (target.items.len != 0) {
-            try target.append(allocator, ' ');
-        }
-        try target.appendSlice(allocator, token);
+        try name.appendSlice(allocator, token);
     }
+
+    // Take the rest of the line as it stands, a further "value" and every run of blanks
+    // inside it included: a path may hold either (upstream 93ac7fd5f).
+    const value = trimAsciiWhitespace(token_iter.rest());
 
     // Allocate both result strings; if the second fails, the first must be freed
     // (it isn't owned by anything yet) -- else it leaks on OOM.
     const name_c = try allocCString(allocator, name.items);
     errdefer if (name_c) |n| allocator.free(n);
-    const value_c = try allocCString(allocator, value.items);
+    const value_c = try allocCString(allocator, value);
     return .{ .name = name_c, .value = value_c };
 }
 
@@ -122,6 +117,14 @@ test "parseSetOptionAlloc unwinds leak-free on every allocation failure" {
 
 test {
     @import("std").testing.refAllDecls(@This());
+}
+
+test "parseSetOption keeps the blanks inside a value and drops those around it" {
+    const parsed = parseSetOption("setoption name  Debug   Log File value  a  b \t c value d \t\r");
+    defer freeCStr(parsed.name);
+    defer freeCStr(parsed.value);
+    try testing.expectEqualStrings("Debug Log File", parsed.name.?);
+    try testing.expectEqualStrings("a  b \t c value d", parsed.value.?);
 }
 
 // ---- property fuzz--------------------------------------------------

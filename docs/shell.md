@@ -26,7 +26,7 @@ the engine object that owns the run. It is the top zone — it may import `engin
 | **Options** | |
 | `option.zig` | the facade over the process-global option store; the readers the engine reaches through the `option_source` seam |
 | `option_model.zig` | the data model: `OptionKind`, `OptionEntry`, the `OptionsModel` store, the name→callback-kind map, the standard-option fixture |
-| `option_parse.zig` | option string parsing: case-insensitive name compare, the `setoption` parser |
+| `option_parse.zig` | option string parsing: case-insensitive name compare, the `setoption` parser, which takes the value as the rest of the line, the blanks inside it kept |
 | **Engine object and session** | |
 | `engine.zig` | the *face*: one flat `engine.` namespace re-exporting the `engine/` leaves and the session driver |
 | `engine/session.zig` | the *driver*: `initBody`, on-change dispatch, position setup, the `go` entry, the reconfigure chain, the live `SharedState` |
