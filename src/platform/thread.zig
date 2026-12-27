@@ -279,6 +279,9 @@ pub fn startThinking(
     if (tp.mainManager()) |m| {
         m.setStopOnPonderhit(false);
         m.setPonder(limits.ponderMode());
+        // Check the limits at the first node of every search. A count left over from the
+        // last one ran past a node limit smaller than it (upstream 1a2572384).
+        m.calls_cnt = 0;
     }
     tp.setStop(false);
     tp.setIncreaseDepth(true);

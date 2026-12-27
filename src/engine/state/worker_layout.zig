@@ -193,7 +193,6 @@ pub const SearchManager = struct {
         self.best_previous_average_score = 32001; // VALUE_INFINITE
         self.previous_time_reduction = 0.85;
 
-        self.calls_cnt = 0;
         self.best_previous_score = 32001;
         self.original_time_adjust = -1;
         self.tm.available_nodes = -1;

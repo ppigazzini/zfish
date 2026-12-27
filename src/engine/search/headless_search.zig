@@ -121,6 +121,7 @@ fn resetManager() void {
     g_manager.clear();
     g_manager.setPonder(false);
     g_manager.setStopOnPonderhit(false);
+    g_manager.calls_cnt = 0;
 }
 
 /// Search one position (given as a FEN) to a fixed depth, headless and single-threaded.

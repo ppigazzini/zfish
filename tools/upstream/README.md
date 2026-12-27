@@ -408,6 +408,7 @@ stops being a port:
 | `358d19486` | the near-miss null move drops its `null_value < beta` test, so a won null score at or above beta sheds a ply too. Marked no functional change and the bench agrees, but it is one: `r6r/4k3/8/8/8/8/8/4K3 w kq - 0 1` at depth 16 goes from 64615 to 61386 nodes, here and in the oracle. The position upstream quotes no longer tells the two apart at this commit. |
 | `9cc0b3d50` | the default net becomes `nn-c4ea7c94357a.nnue`. Name only -- same SFNNv20 architecture, so the parser, the layer-stack table and the hash are untouched. Bench 2812857. |
 | `2651b7438` | `extractPonderFromTt` tests the move alone: a miss answers with none. The other two halves are the static-eval merge of `e0d8682a2`, declined on measurement above. |
+| `1a2572384` | `thread.startThinking` zeroes `calls_cnt`, so the first node of every search looks at the limits; `SearchManager.clear` no longer does. The nodestime golden gains a node limit after another search. |
 
 **They pay, and that is a separate measurement.** Ablating the hybrid step and the shared
 walk together (both routes off, same node count, so one tree with two amounts of work)

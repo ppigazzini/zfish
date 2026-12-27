@@ -598,7 +598,8 @@ Two mechanisms stop a search.
 `searchImpl` node but is a no-op off the main thread (`calls_cnt` is null there). It
 decrements a counter and only does real work when it hits zero, then re-arms it —
 scaled down from 512 when a node limit is set, so a node-limited search overshoots by
-a bounded amount. It raises the shared stop flag when `use_time_management` is on and
+a bounded amount. `startThinking` zeroes the counter, so the first node of every search
+does that work and a limit smaller than what the last search left in it still holds. It raises the shared stop flag when `use_time_management` is on and
 either the elapsed time exceeds `maximum_time` or `stop_on_ponderhit` is set, when a
 `movetime` limit is reached, or when the node limit is hit. It never stops while
 pondering. A Step-7 tablebase probe zeroes the counter (`tbForceTimeCheck`, upstream
