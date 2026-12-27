@@ -152,6 +152,16 @@ drive() {
     exec 8<&-
 }
 
+# Say upstream's net replicas in zfish's word. Upstream maps the net for every process on the
+# host and prints `Shared memory.`; each copy here is one process's own, which upstream's own
+# `Local memory.` names, and printing upstream's word would be a false statement. Rewrite the
+# oracle's side alone: the count of the lines, their order and `No allocation.` stay compared,
+# and zfish printing `Shared memory.` is a difference. An entry in transcript_known.txt would
+# drop the line on one side and pass a replica that the other never printed.
+replica_words() {
+    sed -E 's/^(info string Network replica [0-9]+: )Shared memory\.$/\1Local memory./'
+}
+
 run_case() {
     local label="$1" script="$2" prefix="${3:-}"
     local ours theirs delta unknown hold ours_raw theirs_raw ours_late theirs_late late
@@ -166,7 +176,7 @@ run_case() {
     ours_raw="$(mktemp)"; theirs_raw="$(mktemp)"
     drive "$OUR_DIR"   "$OUR_BIN"    "$script" "$prefix" "$hold" "$ours_raw";   ours_late=$DRIVE_LATE
     drive "$THEIR_DIR" "$ORACLE_BIN" "$script" "$prefix" "$hold" "$theirs_raw"; theirs_late=$DRIVE_LATE
-    ours="$(normalise <"$ours_raw")"; theirs="$(normalise <"$theirs_raw")"
+    ours="$(normalise <"$ours_raw")"; theirs="$(normalise <"$theirs_raw" | replica_words)"
     rm -f "$ours_raw" "$theirs_raw"
 
     # A side that ran out of hold answered a truncation, and the diff below cannot tell.
@@ -410,6 +420,17 @@ setoption name Threads value 4
 isready
 quit
 "
+done
+
+printf 'net replicas over one to three nodes\n'
+for policy in auto 0-1:2-3 0-1:2-3:4-5; do
+    for threads in 1 4; do
+        run_case "NumaPolicy $policy, $threads thread(s) + perft" "setoption name NumaPolicy value $policy
+setoption name Threads value $threads
+go perft 1
+quit
+"
+    done
 done
 
 printf 'NumaPolicy under a restricted affinity mask\n'

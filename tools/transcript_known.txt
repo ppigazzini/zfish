@@ -19,22 +19,13 @@
 # is what the first draft of this file did, and the per-side split caught it on the first run
 # where a both-sides pattern would have accepted it silently. A single both-sides pattern
 # swallows a real divergence: if it wildcards a value, our line saying one thing and upstream's
-# saying another BOTH match and the pair reads as accepted. That is not hypothetical -- the
-# entry below replaced exactly such a pattern, which wildcarded the replica COUNT on both
-# sides, so `replica 3` against `replica 1` would have been silently tolerated.
+# saying another BOTH match and the pair reads as accepted.
+#
+# An entry accepts a line on its own side alone, so it also passes a line the other engine never
+# printed. Where only a word differs, rewrite the oracle's word before the diff instead, as
+# `replica_words` in upstream_transcript.sh does: the line itself then stays compared.
 #
 # Format: <TAG><tab><extended regex, matched against one diff line>
-
-# Upstream's Engine::verify_network reports the per-NUMA-node allocation status of the net
-# (engine.cpp), and maps the net through src/shm.h, one mapping for every process on the host.
-# zfish loads it into process-local memory, so its status is `Local memory.` and printing
-# upstream's word would put a false statement in the transcript. The lines and their count agree.
-#
-# EXPIRING because it is a GAP: the day the net is shared between processes, zfish prints what
-# upstream prints, these stop matching, and the gate says so. Each side pins the word the other
-# side must not be saying, and the count is compared rather than wildcarded.
-EXPIRING	^< info string Network replica [0-9]+: Shared memory\.$
-EXPIRING	^> info string Network replica [0-9]+: Local memory\.$
 
 # After a NumaPolicy it refuses, upstream keeps its previous topology and binds the next pool to
 # it all the same: ThreadPool::set reads the refused string, and any string but `auto` and
