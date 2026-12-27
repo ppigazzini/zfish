@@ -247,6 +247,16 @@ Upstream's own convention does not apply here and should not be copied across: i
 functional changes on fishtest, which this port does not use. The equivalent evidence here is
 a gate on one machine, and it belongs in the gates block where a reader can re-run it.
 
+[`tools/commit_lint.py`](../tools/commit_lint.py) holds the form: a conventional type, a
+subject of 72 characters, a blank line, a body with no line past 80, and no credit line. A
+line passes at any width when it holds a word too long for a line of its own, such as an
+address. `pre-commit install` sets it up as the commit-msg hook, which lets a `fixup!` commit
+through; `zig build commit-lint` does not, since such a commit is folded into the one it names
+before a push. The gate starts at the commit that added it, skips a merge and a commit by a
+bot, and in a shallow clone reads the commits the clone holds. It tries each rule on a message
+that breaks it before it reads any other, and exits 2 if one finds nothing. Whether the claim
+is true and the evidence enough is for the author and the reader.
+
 ## The gate, and what it cannot see
 
 `zig build docs-lint` (inside `zig build parity`) reads `docs/`, `README.md`,

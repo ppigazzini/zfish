@@ -3,6 +3,11 @@
 # `pre-commit run --all-files`. CI does not run these -- the parity workflow's
 # own gates (zig fmt --check first) stay the authority; this catches the same
 # classes before the commit exists.
+#
+# `pre-commit install` sets up the message hook as well, and a hook that names no stage reads
+# the staged files only.
+default_install_hook_types: [pre-commit, commit-msg]
+default_stages: [pre-commit]
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -75,3 +80,10 @@ repos:
         language: system
         files: '\.md$'
         pass_filenames: false
+      # The message has a form as the files do (docs/writing.md), and it is cheapest to mend
+      # before the commit has a hash. `zig build commit-lint` reads what this missed.
+      - id: commit-lint
+        name: commit message form
+        entry: python3 tools/commit_lint.py
+        language: system
+        stages: [commit-msg]

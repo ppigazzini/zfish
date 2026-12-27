@@ -37,6 +37,21 @@ jobs:
       # The whole owned tree: src/, tools/, build.zig.
       - run: zig fmt --check src/ tools/ build.zig
 
+  # The form of the commit messages a push brings. `parity` runs the same gate on a clone that
+  # holds the last commit alone; this one has the history. `filter` leaves the files of the older
+  # commits behind, and the script needs no Zig.
+  commits:
+    name: Commit messages
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - run: tools/commit_lint.sh
+
   # The workflows themselves, statically: template injection, persisted credentials,
   # over-broad permissions and unpinned actions. The token lets zizmor resolve each pinned
   # SHA against its tag comment (the online audits) beside the static ones. The version is

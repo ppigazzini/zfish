@@ -98,6 +98,9 @@ pub const script_gates = [_]ScriptGate{
     // to go red without its fix; one that could not was removed rather than kept as decoration.
     .{ .step = "liveness", .script = "tools/liveness.sh", .desc = "hang gate: every mid-search command and self-limiting search still yields a bestmove", .needs_engine = true, .cwd_resources = true, .in_parity = true },
     .{ .step = "docs-lint", .script = "tools/docs_lint.sh", .desc = "docs rot gate: every link resolves, every named src/tools path exists, no page pins the bench anchor", .in_parity = true },
+    // Read the commit messages: the subject, the width of the body, no credit line. A clone without
+    // the commit-msg hook writes them unread, and nothing else in the tree looks at one.
+    .{ .step = "commit-lint", .script = "tools/commit_lint.sh", .desc = "message gate: every commit since the rule got a gate keeps the form docs/writing.md states", .in_parity = true },
     // Gate the version-dependent std.Build fields structurally. `build/config.zig` owns every
     // read of one; the rest of the build is supposed to call it. A field one supported
     // compiler lacks is a CONFIGURE error under that compiler, so every step of its lane dies
