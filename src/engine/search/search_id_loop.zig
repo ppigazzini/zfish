@@ -309,8 +309,7 @@ pub fn iterativeDeepening(wl: *worker_layout.WorkerLayout) u8 {
         // either shorter-in-absolute-terms or merely a bound. Note it is NOT conditioned
         // on `stop`: a COMPLETED iteration that forgets a mate is rolled back too.
         const stopped = @atomicLoad(u8, id.stop, .monotonic) != 0;
-        const forgotten_mate = last_best_move_score != -q_value_inf and
-            (idIsMate(last_best_move_score) or idIsMated(last_best_move_score)) and
+        const forgotten_mate = (idIsMate(last_best_move_score) or idIsMated(last_best_move_score)) and
             (@abs(id.root_moves[0].score) < @abs(last_best_move_score) or
                 id.root_moves[0].isInexact());
 

@@ -71,8 +71,8 @@ const q_bound_none = sv.bound_none;
 const q_bound_lower = sv.bound_lower;
 const q_piece_value = sv.piece_value;
 const qIsValid = sv.isValid;
-const qIsLoss = sv.isLoss;
-const qIsDecisive = sv.isDecisive;
+const qIsUndecided = sv.isUndecided;
+const qIsLossOrInf = sv.isLossOrInf;
 const qMatedIn = sv.matedIn;
 pub const PVMoves = search_types.PVMoves;
 const QCtx = search_ctx.QCtx;
@@ -214,7 +214,7 @@ pub fn qsearchImpl(ctx: *const QCtx, pos_ptr: *Position, ss_ptr: *SearchStack, a
                 unadjusted_static_eval = evaluateAcc(ctx, pos_ptr);
             ss.static_eval = search.toCorrectedStaticEval(unadjusted_static_eval, correction_value);
             best_value = ss.static_eval;
-            if (qIsValid(tt_value) and !qIsDecisive(tt_value) and
+            if (qIsValid(tt_value) and qIsUndecided(tt_value) and
                 (tt_bound & (if (tt_value > best_value) q_bound_lower else q_bound_upper)) != 0)
                 best_value = tt_value;
         } else {
@@ -224,9 +224,9 @@ pub fn qsearchImpl(ctx: *const QCtx, pos_ptr: *Position, ss_ptr: *SearchStack, a
         }
 
         // Stand pat. best_value is the clamped static eval or a TT value that passed
-        // !qIsDecisive above, so it is never decisive here.
+        // qIsUndecided above, so it is never decisive here.
         if (best_value >= beta) {
-            std.debug.assert(!qIsDecisive(best_value));
+            std.debug.assert(qIsUndecided(best_value));
             best_value = search.qsearchStandPatBlend(best_value, beta);
             if (!ss.tt_hit)
                 tt.entrySave(writer, pos_key, q_value_none, 0, q_bound_none, q_depth_unsearched, q_depth_none, 0, unadjusted_static_eval, ctx.generation);
@@ -276,8 +276,8 @@ pub fn qsearchImpl(ctx: *const QCtx, pos_ptr: *Position, ss_ptr: *SearchStack, a
         move_count += 1;
 
         // Step 6. Prune.
-        if (!qIsLoss(best_value)) {
-            if (!gc and @as(i32, moveTo(move)) != prev_sq and !qIsLoss(futility_base)) {
+        if (!qIsLossOrInf(best_value)) {
+            if (!gc and @as(i32, moveTo(move)) != prev_sq and !qIsLossOrInf(futility_base)) {
                 if (move_count > 2) continue;
                 const futility_value = futility_base + q_piece_value[pos.board[moveTo(move)]];
                 if (futility_value <= alpha) {
@@ -324,7 +324,7 @@ pub fn qsearchImpl(ctx: *const QCtx, pos_ptr: *Position, ss_ptr: *SearchStack, a
         }
     }
 
-    if (!qIsDecisive(best_value) and best_value > beta)
+    if (qIsUndecided(best_value) and best_value > beta)
         best_value = search.qsearchFailHighBlend(best_value, beta);
 
     // Step 10. Save to the transposition table. The static eval is stored as it was BEFORE

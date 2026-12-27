@@ -267,13 +267,13 @@ pub fn ssNpmsecAdvance(wl: *const worker_layout.WorkerLayout) void {
 // recursion) uses them via search_driver aliases.
 
 pub inline fn idIsLoss(v: i32) bool {
-    return v <= -q_value_tb_win;
+    return v != -q_value_inf and v <= -q_value_tb_win;
 }
 pub inline fn idIsMate(v: i32) bool {
     return v >= q_value_mate_in_max;
 }
 pub inline fn idIsMated(v: i32) bool {
-    return v <= -q_value_mate_in_max;
+    return v != -q_value_inf and v <= -q_value_mate_in_max;
 }
 /// Order RootMoves descending by (score, previousScore).
 pub inline fn rootLess(a: *const RootMove, b: *const RootMove) bool {
@@ -381,12 +381,12 @@ pub fn skillSwapBest(id: *const ZfishIdState, move: u16) bool {
 /// scored below the line it displaced was searched only far enough to lose to it, so it
 /// is a lower bound (upstream c5452e1f8), and the bound replaces any upper bound the line
 /// carried: two bounds trip output_pv's assert. A pick the aborted last iteration never
-/// searched still reads -VALUE_INFINITE, which is_loss would also call a loss: it takes
+/// searched still reads -VALUE_INFINITE, which is no loss: it takes
 /// its previous score and PV instead when that is a loss below the best, and stays as it
 /// was otherwise (upstream ee8891730).
 pub fn skillPickBounds(rm: *RootMove, best_score: i32) void {
     if (rm.score == -q_value_inf) {
-        if (rm.previous_score != -q_value_inf and idIsLoss(rm.previous_score) and rm.previous_score < best_score) {
+        if (idIsLoss(rm.previous_score) and rm.previous_score < best_score) {
             rm.score = rm.previous_score;
             rm.uci_score = rm.previous_score;
             rm.pv.copyFrom(&rm.previous_pv);

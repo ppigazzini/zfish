@@ -65,8 +65,8 @@ const q_mt_promotion = sv.mt_promotion;
 const q_piece_value = sv.piece_value;
 const qIsValid = sv.isValid;
 const qIsWin = sv.isWin;
-const qIsLoss = sv.isLoss;
-const qIsDecisive = sv.isDecisive;
+const qIsUndecided = sv.isUndecided;
+const qIsLossOrInf = sv.isLossOrInf;
 const qMatedIn = sv.matedIn;
 pub const PVMoves = search_types.PVMoves;
 const search_emit = @import("search_emit");
@@ -179,7 +179,7 @@ pub inline fn runBack(nd: anytype) i32 {
         if (nd.ss.tt_pv) r += 958;
 
         // Step 15. Prune at shallow depth.
-        if (!nd.root_node and nd.pos.st.non_pawn_material[nd.us] != 0 and !qIsLoss(best_value)) {
+        if (!nd.root_node and nd.pos.st.non_pawn_material[nd.us] != 0 and !qIsLossOrInf(best_value)) {
             if (move_count >= quiet_move_count_limit) mp_state.skip_quiets = 1;
             var lmr_depth = new_depth - @divTrunc(r, 1024);
             if (capture or gc) {
@@ -211,7 +211,7 @@ pub inline fn runBack(nd: anytype) i32 {
 
         // Step 16. Extend (singular).
         if (!nd.root_node and move == nd.tt_move and nd.excluded_move == 0 and depth >= 6 + @as(i32, @intFromBool(nd.ss.tt_pv)) and
-            qIsValid(nd.tt_value) and !qIsDecisive(nd.tt_value) and (nd.tt_bound & q_bound_lower) != 0 and
+            qIsValid(nd.tt_value) and qIsUndecided(nd.tt_value) and (nd.tt_bound & q_bound_lower) != 0 and
             nd.tt_depth >= depth - 3 and !isShuffling(nd.pos_ptr, nd.ss_ptr, move) and !nd.seek_mate)
         {
             const singular_beta = search.singularBeta(nd.tt_value, nd.ss.tt_pv and !nd.pv_node, depth);
@@ -226,7 +226,7 @@ pub inline fn runBack(nd: anytype) i32 {
                 extension = 1 + @as(i32, @intFromBool(value < singular_beta - double_margin)) + @as(i32, @intFromBool(value < singular_beta - triple_margin));
                 depth += 1;
                 quiet_move_count_limit = search.moveCountLimit(depth, nd.improving);
-            } else if (value >= nd.beta and !qIsDecisive(value)) {
+            } else if (value >= nd.beta and qIsUndecided(value)) {
                 ttMoveHistoryUpdate(nd.w, search.ttMoveHistoryDepthBonus(depth));
 
                 if (!nd.ss.in_check and value > nd.ss.static_eval) {
@@ -271,7 +271,7 @@ pub inline fn runBack(nd: anytype) i32 {
                 nd.ss.stat_score = search.quietStatScore(nd.w.main_history[@as(usize, nd.us) * hist_uint16 + move], contVal(cont_hist[0], moved_piece, to), contVal(cont_hist[1], moved_piece, to));
 
             r -= search.lmrStatScoreReduction(nd.ss.stat_score);
-            if (!capture and !qIsDecisive(alpha)) r += search.lmrLooseAlphaReduction(alpha, nd.eval);
+            if (!capture and qIsUndecided(alpha)) r += search.lmrLooseAlphaReduction(alpha, nd.eval);
             if (nd.all_node) r += search.lmrAllNodeScale(r, depth);
             // When seeking a mate, reduce non-checking moves more and checking moves less.
             if (nd.seek_mate and r > 0) r += @divTrunc(if (gc) -r else r, 4);
@@ -309,7 +309,7 @@ pub inline fn runBack(nd: anytype) i32 {
             // qsearch's stand pat with no reply in its PV (upstream ef09b98c6, 4b89b17c5); and
             // extend the TT move likewise before qsearch.
             if (nd.root_node or
-                (move == nd.tt_move and ((qIsValid(nd.tt_value) and qIsDecisive(nd.tt_value) and nd.tt_depth > 0) or nd.tt_depth > 1)))
+                (move == nd.tt_move and ((qIsValid(nd.tt_value) and !qIsUndecided(nd.tt_value) and nd.tt_depth > 0) or nd.tt_depth > 1)))
                 new_depth = @max(new_depth, 1);
             value = -searchImpl(nd.ctx, nd.pos_ptr, ssAdd(nd.ss, 1), -nd.beta, -alpha, new_depth, false, .pv);
         }
@@ -343,7 +343,7 @@ pub inline fn runBack(nd: anytype) i32 {
                     pvUpdate(nd.ss.pv.?, move, child_pv);
                 }
                 if (value < nd.beta) {
-                    if (depth > 3 and depth < 12 and !qIsDecisive(value)) {
+                    if (depth > 3 and depth < 12 and qIsUndecided(value)) {
                         depth -= 3;
                         quiet_move_count_limit = search.moveCountLimit(depth, nd.improving);
                     }
@@ -367,7 +367,7 @@ pub inline fn runBack(nd: anytype) i32 {
     }
 
     // Step 23. Adjust for mate / stalemate / fail-high.
-    if (best_value > nd.beta and !qIsWin(best_value) and !qIsLoss(alpha))
+    if (best_value > nd.beta and !qIsWin(best_value) and !qIsLossOrInf(alpha))
         best_value = @divTrunc(best_value * depth + nd.beta, depth + 1);
 
     if (move_count == 0) {

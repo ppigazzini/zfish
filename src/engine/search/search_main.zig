@@ -89,8 +89,8 @@ const q_bound_lower = sv.bound_lower;
 const q_mt_promotion = sv.mt_promotion;
 const qIsValid = sv.isValid;
 const qIsWin = sv.isWin;
-const qIsLoss = sv.isLoss;
-const qIsDecisive = sv.isDecisive;
+const qIsUndecided = sv.isUndecided;
+const qIsLossOrInf = sv.isLossOrInf;
 const qMatedIn = sv.matedIn;
 const qMateIn = sv.mateIn;
 pub const PVMoves = search_types.PVMoves;
@@ -283,7 +283,7 @@ pub fn searchImpl(ctx: *const QCtx, pos_ptr: *Position, ss_ptr: *SearchStack, al
                     updateContinuationHistories(ss1, pos.board[@intCast(prev_sq)], @intCast(prev_sq), -2240);
             }
             if (pos.st.rule50 < 96) {
-                if (depth >= 7 and tt_move != 0 and legal(pos_ptr, tt_move) and !qIsDecisive(tt_value)) {
+                if (depth >= 7 and tt_move != 0 and legal(pos_ptr, tt_move) and qIsUndecided(tt_value)) {
                     verifyDoMove(pos_ptr, tt_move, &st);
                     const next_key = adjustKey50(pos);
                     const probe_next = tt.probeTable(ctx.table, ctx.cluster_count, next_key, ctx.generation, q_depth_none);
@@ -340,7 +340,7 @@ pub fn searchImpl(ctx: *const QCtx, pos_ptr: *Position, ss_ptr: *SearchStack, al
         // Step 9. Prune by futility, below a cutoff depth that tightens while the root seeks
         // a mate so the mating lines stay searched.
         if (!ss.tt_pv and depth < search.futilityDepth(seek_mate) and eval >= beta and
-            (tt_move == 0 or tt_capture) and !qIsLoss(beta) and !qIsWin(eval))
+            (tt_move == 0 or tt_capture) and !qIsLossOrInf(beta) and !qIsWin(eval))
         {
             const fm = search.futilityMargin(depth, ss.tt_hit, improving, opponent_worsening, correction_value);
             if (eval - fm >= beta) return search.futilityReturn(beta, eval);
@@ -388,7 +388,7 @@ pub fn searchImpl(ctx: *const QCtx, pos_ptr: *Position, ss_ptr: *SearchStack, al
 
         // Step 12. Run ProbCut.
         const probcut_beta = search.probCutBeta(beta, improving);
-        if (depth >= 3 and !qIsDecisive(beta) and !(qIsValid(tt_value) and tt_value < probcut_beta)) {
+        if (depth >= 3 and qIsUndecided(beta) and !(qIsValid(tt_value) and tt_value < probcut_beta)) {
             var pc_state = movepick.MovePickerState{
                 .tt_move_raw = tt_move,
                 .stage = movepick.initProbcutStage(tt_move != 0 and captureStage(pos, tt_move) and legal(pos_ptr, tt_move)),
@@ -427,7 +427,7 @@ pub fn searchImpl(ctx: *const QCtx, pos_ptr: *Position, ss_ptr: *SearchStack, al
                 undoMoveAcc(ctx, pos_ptr, move);
                 if (value >= probcut_beta) {
                     tt.entrySave(writer, pos_key, search.valueToTt(value, ss.ply), @intFromBool(ss.tt_pv), q_bound_lower, probcut_depth + 1, q_depth_none, move, unadjusted_static_eval, ctx.generation);
-                    if (!qIsDecisive(value)) return value - (probcut_beta - beta);
+                    if (qIsUndecided(value)) return value - (probcut_beta - beta);
                 }
             }
         }
@@ -437,7 +437,7 @@ pub fn searchImpl(ctx: *const QCtx, pos_ptr: *Position, ss_ptr: *SearchStack, al
     // Step 13. Apply the deep-probcut TT idea.
     const probcut_beta2 = search.probCutBetaDeep(beta);
     if ((tt_bound & q_bound_lower) != 0 and tt_depth >= depth - 4 and tt_value >= probcut_beta2 and
-        !qIsDecisive(beta) and qIsValid(tt_value) and !qIsDecisive(tt_value) and !seek_mate) return probcut_beta2;
+        qIsUndecided(beta) and qIsValid(tt_value) and qIsUndecided(tt_value) and !seek_mate) return probcut_beta2;
 
     return @import("search_back.zig").runBack(.{
         .ctx = ctx,

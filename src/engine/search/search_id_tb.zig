@@ -18,7 +18,7 @@ inline fn isMate(v: i32) bool {
 }
 /// Count -VALUE_INFINITE as mated, as upstream's is_mated does.
 inline fn isMated(v: i32) bool {
-    return v <= -sv.value_mate_in_max;
+    return v != -sv.value_inf and v <= -sv.value_mate_in_max;
 }
 
 /// Say whether two root moves are searched together.

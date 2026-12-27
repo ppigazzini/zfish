@@ -45,11 +45,22 @@ pub inline fn isValid(v: i32) bool {
 pub inline fn isWin(v: i32) bool {
     return v >= value_tb_win;
 }
+/// Leave out -VALUE_INFINITE, which marks a move no search has scored: it is no loss
+/// (upstream eddeb1efa).
 pub inline fn isLoss(v: i32) bool {
-    return v <= -value_tb_win;
+    return v != -value_inf and v <= -value_tb_win;
 }
 pub inline fn isDecisive(v: i32) bool {
     return isWin(v) or isLoss(v);
+}
+/// Tell whether `v` is neither decisive nor infinite, in one range check. Upstream writes the
+/// infinities out beside `!is_decisive()`, two more comparisons on the hot paths.
+pub inline fn isUndecided(v: i32) bool {
+    return v > -value_tb_win and v < value_tb_win;
+}
+/// Hold for a proven loss and for -VALUE_INFINITE alike, in one comparison.
+pub inline fn isLossOrInf(v: i32) bool {
+    return v <= -value_tb_win;
 }
 pub inline fn matedIn(ply: i32) i32 {
     return -value_mate + ply;
@@ -69,6 +80,8 @@ test "value model matches the canonical sentinels" {
     try std.testing.expect(isValid(0) and !isValid(value_none));
     try std.testing.expect(isWin(value_tb_win) and !isWin(value_tb_win - 1));
     try std.testing.expect(isLoss(-value_tb_win) and isDecisive(-value_tb_win));
+    try std.testing.expect(!isLoss(-value_inf) and !isDecisive(-value_inf) and !isUndecided(-value_inf));
+    try std.testing.expect(isUndecided(value_tb_win - 1) and !isUndecided(value_tb_win));
     try std.testing.expectEqual(@as(i32, -value_mate), matedIn(0));
     try std.testing.expectEqual(value_mate, mateIn(0));
 }

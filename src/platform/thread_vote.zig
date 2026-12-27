@@ -59,13 +59,13 @@ fn isWin(score: i32) bool {
     return score >= value_tb_win_in_max_ply;
 }
 fn isLoss(score: i32) bool {
-    return score <= value_tb_loss_in_max_ply;
+    return score != -value_infinite and score <= value_tb_loss_in_max_ply;
 }
 fn isDecisive(score: i32) bool {
     return isWin(score) or isLoss(score);
 }
 fn isDecisiveBest(summary: ThreadSummary) bool {
-    return summary.score != -value_infinite and isDecisive(summary.score) and summary.is_inexact == 0;
+    return isDecisive(summary.score) and summary.is_inexact == 0;
 }
 fn absInt(value: i32) i32 {
     return if (value < 0) -value else value;
@@ -95,7 +95,7 @@ fn pickBestThread(summaries: []const ThreadSummary) usize {
                 best_index = index;
             }
         } else if (current_decisive or
-            (!isLoss(current.score) and
+            (current.score > value_tb_loss_in_max_ply and
                 // upstream thread.cpp:396 -- tie broken by the raw PV length, not a voting value.
                 (current_vote > best_vote or (current_vote == best_vote and current.pv_length > best.pv_length))))
         {

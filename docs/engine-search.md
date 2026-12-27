@@ -155,7 +155,10 @@ are null on helper threads. Nothing in the recursion re-walks the worker graph.
 `search_values.zig` is the value model both search bodies alias: `value_mate`,
 `value_inf`, `value_none`, `max_ply`, `value_tb`/`value_tb_win`, the `depth_qs` /
 `depth_unsearched` / `depth_none` sentinels, the four `bound_*` flags, `mateIn` /
-`matedIn`, and the `isValid`/`isWin`/`isLoss`/`isDecisive` predicates. Both search
+`matedIn`, and the `isValid`/`isWin`/`isLoss`/`isDecisive`/`isUndecided` predicates.
+`-value_inf` marks a move no search has scored, so it is no loss and not decisive;
+`isUndecided` leaves out both the decisive values and the infinite ones, and `isLossOrInf`
+is the one comparison the node steps make where a loss and `-value_inf` answer alike. Both search
 bodies alias it. `search.zig` cannot: a Zig file belongs to exactly one module and
 `search_driver` already path-imports this one, so `search.zig` restates the same
 constants privately and the two are kept in step by hand.
@@ -222,15 +225,13 @@ for every iteration. While it holds the search narrows onto forcing lines: razor
 depth 6 instead of 19, the null move (Step 10) halves its reduction, the singular
 extension (Step 16) stands down, and LMR reduces a non-checking move a quarter more and a
 checking move a quarter less — so the tree stops re-proving the moves around a line the
-root has already resolved and collapses onto the line itself. An unscored root move (`-value_inf`, 32001) clears the curve from depth 3;
-the PV line is scored by the iteration before, so reading it as a mate hunt is upstream's
-behaviour, not an edge case to guard.
+root has already resolved and collapses onto the line itself.
 
 **Null move** (Step 10) is the one step whose mechanics differ visibly from an ordinary
 child. It runs only on a cut-node whose static eval clears `nullMoveThreshold`, with no
 excluded move, with non-pawn material for the side to move, at or above
 `ctx.nmp_min_ply`, and with `nullMoveBetaOk(beta)` — a flat `beta >= -2000` floor rather
-than the `!isLoss(beta)` test the other steps use. The stricter floor is load-bearing:
+than the `!isLossOrInf(beta)` test the other steps use. The stricter floor is load-bearing:
 `nullMoveReduction` scales `R` with how far the static eval clears beta — one ply per 256,
 capped at half the node's ply (upstream 3e8fde754) — and without it
 that deeper reduction costs mate finds when beta is already in decisive territory. An

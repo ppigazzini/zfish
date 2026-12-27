@@ -411,6 +411,7 @@ stops being a port:
 | `1a2572384` | `thread.startThinking` zeroes `calls_cnt`, so the first node of every search looks at the limits; `SearchManager.clear` no longer does. The nodestime golden gains a node limit after another search. |
 | `93ac7fd5f`, `c55c74770` | an option value is the rest of the line, the blanks inside it kept, where it was its words with one space between them (`option_parse.parseSetOption`). `c55c74770` does the same for the path of `export_net`, which never writes here. |
 | `32bc8461b` | a tablebase cutoff stores the static eval beside its value (`search_tb_probe.probeAtNode`), so the next visit does not evaluate the position again. |
+| `eddeb1efa` | `sv.isLoss`, `idIsLoss`, `idIsMated` and the thread vote no longer hold for `-VALUE_INFINITE`, so the callers that left it out by hand stop. Where the search wants a value neither decisive nor infinite it asks `sv.isUndecided`, one range check for upstream's three; where a loss and `-VALUE_INFINITE` answer alike, `sv.isLossOrInf`. |
 
 **They pay, and that is a separate measurement.** Ablating the hybrid step and the shared
 walk together (both routes off, same node count, so one tree with two amounts of work)

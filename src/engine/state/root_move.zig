@@ -226,7 +226,7 @@ pub const RootMove = extern struct {
     /// `is_exact_loss()` (search.h:143). Take is_loss as a parameter: the loss
     /// threshold lives in the search's value module, and this type stays free of it.
     pub fn isExactLoss(self: *const RootMove, is_loss: bool) bool {
-        return self.score != -value_infinite and is_loss and !self.isInexact();
+        return is_loss and !self.isInexact();
     }
     /// Sort descending by score, then previousScore.
     pub fn lessThan(_: void, a: RootMove, b: RootMove) bool {

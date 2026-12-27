@@ -228,7 +228,7 @@ test "correction bonuses track the limit they are a quarter of" {
     // (~32k) times a plausible depth overflows i32 and the clamp reports the WRONG sign.
     // That is a property of the formula, not of these inputs -- the same shape as the
     // conthistDelta overflow ReleaseSafe caught. Callers bound the delta: the multi-cut site
-    // is guarded by `!qIsDecisive(value)`, and the end-of-search site by a real eval
+    // is guarded by `qIsUndecided(value)`, and the end-of-search site by a real eval
     // difference. multiCutCorrectionBonus multiplies two (delta * 704) and cannot overflow.
     const quarter = @divTrunc(correction_history_limit, 4);
     // Both clamp to the same quarter, then apply their own scale: 1098/1024 and 1057/1024.

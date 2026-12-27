@@ -49,6 +49,8 @@ fn isWin(v: i32) bool {
     return v >= value_tb_win_in_max_ply;
 }
 
+// Hold for -VALUE_INFINITE too, where search_values.isLoss does not: only the two table
+// conversions below ask, and neither is given one.
 fn isLoss(v: i32) bool {
     return v <= value_tb_loss_in_max_ply;
 }
