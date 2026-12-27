@@ -74,7 +74,7 @@ done < "$GROUPS_FILE"
 out="$(python3 "$REPO/tools/perf_fingerprint.py" compare "$WORK/zf.out" "$WORK/sf.out" --calls "${args[@]}" 2>&1)"
 rc=$?
 printf '%s\n' "$out"
-if [ "$rc" -ne 0 ] || printf '%s' "$out" | grep -qE "DIFFERS|MISS"; then
+if [ "$rc" -ne 0 ] || grep -qE "DIFFERS|MISS" <<< "$out"; then
     echo "" >&2
     echo "fingerprint: FAIL -- zfish does not call what upstream calls, as often." >&2
     echo "fingerprint: A call-count divergence is an ALGORITHM bug: the two engines reach the" >&2

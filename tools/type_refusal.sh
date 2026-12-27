@@ -72,7 +72,7 @@ check_row() {
     if [ "$rc" -eq 0 ]; then
         echo "  FAIL   $name -- the WRONG form compiled; the type refuses nothing"
         ok=0
-    elif ! printf '%s' "$out" | grep -qF "$want"; then
+    elif ! grep -qF "$want" <<< "$out"; then
         echo "  FAIL   $name -- refused, but not for the stated reason"
         echo "           want: $want"
         printf '%s\n' "$out" | grep -E "error:" | sed 's/^/           got : /' | head -2

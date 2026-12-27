@@ -52,7 +52,7 @@ smoke() {
         printf '%s\n' "$out" | sed 's/^/          /' | head -6
         bad=$((bad + 1)); return
     fi
-    if ! printf '%s\n' "$out" | grep -qF -- "$want_txt"; then
+    if ! grep -qF -- "$want_txt" <<< "$out"; then
         printf '  FAIL  %-24s ran, but no longer prints the interface its callers read\n' "$label"
         printf '        expected to find: %s\n' "$want_txt"
         printf '%s\n' "$out" | sed 's/^/          /' | head -6
