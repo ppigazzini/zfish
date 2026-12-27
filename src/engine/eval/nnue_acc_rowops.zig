@@ -60,8 +60,9 @@ inline fn loadVec(comptime T: type, comptime V: usize, comptime A: usize, p: [*]
 /// Apply one feature list to ONE accumulator tile -- upstream's `apply_psq_features` and
 /// `apply_threat_features`, which since SFNNv18 differ only in the list and the sign: every
 /// weight row is int8, widened to i16 on load the way upstream's `apply_feature_single`
-/// (`vec_convert_8_16`) does. `IT` is the list's element type -- u16 for the K32H3 indices
-/// (upstream d96c183f), u32 for the threat and pawn-pair ones.
+/// (`vec_convert_8_16`) does. `IT` is the list's element type, and says what a row is named by:
+/// u16 for a K32H3 index (upstream d96c183f), u32 for a threat or pawn-pair row's byte offset
+/// (`nnue_dimensions.threatRowOffset`).
 inline fn tileRows(
     comptime IT: type,
     comptime add: bool,
@@ -74,11 +75,11 @@ inline fn tileRows(
         // Sum the rows, then take the sum out once: the same wrapping i16 value, but an add
         // recurrence, which LLVM 22 recombines correctly. See apple_tuned.
         var sum: @Vector(row_tile_width, i16) = @splat(0);
-        for (rows) |index| tileRow(IT, true, &sum, index, weights, tile_off);
+        for (rows) |row| tileRow(true, &sum, rowAt(IT, row, weights), tile_off);
         acc.* -%= sum;
         return;
     }
-    for (rows) |index| tileRow(IT, add, acc, index, weights, tile_off);
+    for (rows) |row| tileRow(add, acc, rowAt(IT, row, weights), tile_off);
 }
 
 /// Mark an Apple CPU model, which Zig's `.baseline` picks on aarch64-macos (apple_m1). LLVM 22
@@ -94,22 +95,52 @@ const apple_tuned = blk: {
     break :blk b.target.cpu.arch == .aarch64 and std.mem.startsWith(u8, b.target.cpu.model.name, "apple_");
 };
 
+const WeightRow = [*]align(64) const i8;
+
+/// Address the row a list names. See `tileRows` for the two element types.
+inline fn rowAt(comptime IT: type, row: IT, weights: WeightRow) WeightRow {
+    const offset: usize = if (IT == u32) row else @as(usize, row) * half_dimensions;
+    return @alignCast(weights + offset);
+}
+
 /// Add or subtract ONE weight row into the tile -- the body of upstream's
 /// `apply_feature_single<sign>`.
 inline fn tileRow(
-    comptime IT: type,
     comptime add: bool,
     acc: *@Vector(row_tile_width, i16),
-    index: IT,
-    weights: [*]align(64) const i8,
+    row: WeightRow,
     tile_off: usize,
 ) void {
     const V = row_tile_width;
     const Vi16 = @Vector(V, i16);
-    const wraw: @Vector(V, i8) = loadVec(i8, V, 64, weights, @as(usize, index) * half_dimensions + tile_off);
+    const wraw: @Vector(V, i8) = loadVec(i8, V, 64, row, tile_off);
     const w: Vi16 = wraw; // i8 -> i16 widen
     acc.* = if (add) acc.* +% w else acc.* -% w;
 }
+
+/// Hold the one or two rows of a K32H3 list of KNOWN length, addressed before the first tile. A
+/// tile's store may alias the list as far as LLVM can tell, so an index left in it is read and
+/// scaled again in every tile.
+///
+/// The precondition is upstream's own `assert(list.size() == 1 || list.size() == 2)`, and
+/// it holds for the same reason -- a null move pushes no accumulator state on either side,
+/// so nothing reaches here with an empty list. In ReleaseFast the assert is gone and
+/// `rows[0]` is unguarded, exactly as upstream's unguarded `list[0]` is; ReleaseSafe and
+/// the test builds are what check it.
+const IncrementalRows = struct {
+    first: WeightRow,
+    last: WeightRow,
+    len: usize,
+
+    inline fn init(rows: []const u16, weights: WeightRow) IncrementalRows {
+        std.debug.assert(rows.len == 1 or rows.len == 2);
+        return .{
+            .first = rowAt(u16, rows[0], weights),
+            .last = rowAt(u16, rows[rows.len - 1], weights),
+            .len = rows.len,
+        };
+    }
+};
 
 /// Apply a K32H3 list of KNOWN length one or two -- upstream's
 /// `apply_psq_features<sign, Incremental = true>` (8bc5caa2). A single ply's piece diff
@@ -117,23 +148,14 @@ inline fn tileRow(
 /// moved piece leaves `from` and arrives at `to`; a capture or a promotion adds the second),
 /// so the counted loop's trip test is knowledge the caller already has. Peeling the first
 /// row hands it over: one unconditional apply, then one predicated one.
-///
-/// The precondition is upstream's own `assert(list.size() == 1 || list.size() == 2)`, and
-/// it holds for the same reason -- a null move pushes no accumulator state on either side,
-/// so nothing reaches here with an empty list. In ReleaseFast the assert is gone and
-/// `rows[0]` is unguarded, exactly as upstream's unguarded `list[0]` is; ReleaseSafe and
-/// the test builds are what check it.
 inline fn tileRowsIncremental(
-    comptime IT: type,
     comptime add: bool,
     acc: *@Vector(row_tile_width, i16),
-    rows: []const IT,
-    weights: [*]align(64) const i8,
+    rows: IncrementalRows,
     tile_off: usize,
 ) void {
-    std.debug.assert(rows.len == 1 or rows.len == 2);
-    tileRow(IT, add, acc, rows[0], weights, tile_off);
-    if (rows.len > 1) tileRow(IT, add, acc, rows[1], weights, tile_off);
+    tileRow(add, acc, rows.first, tile_off);
+    if (rows.len > 1) tileRow(add, acc, rows.last, tile_off);
 }
 
 /// Refresh in ONE tiled pass -- upstream update_accumulator_refresh_cache's loop shape:
@@ -271,15 +293,15 @@ fn combinedDelta(
     psq_weights: [*]align(64) const i8,
     thr_weights: [*]align(64) const i8,
 ) void {
-    const removed = if (counts) |n| psq_removed[0..n[0]] else psq_removed;
-    const added = if (counts) |n| psq_added[0..n[1]] else psq_added;
+    const removed: IncrementalRows = .init(if (counts) |n| psq_removed[0..n[0]] else psq_removed, psq_weights);
+    const added: IncrementalRows = .init(if (counts) |n| psq_added[0..n[1]] else psq_added, psq_weights);
     const V = row_tile_width;
     const Vi16 = @Vector(V, i16);
     var d: usize = 0;
     while (d < half_dimensions) : (d += V) {
         var acc: Vi16 = source.ptr[d..][0..V].*;
-        tileRowsIncremental(u16, false, &acc, removed, psq_weights, d);
-        tileRowsIncremental(u16, true, &acc, added, psq_weights, d);
+        tileRowsIncremental(false, &acc, removed, d);
+        tileRowsIncremental(true, &acc, added, d);
         tileRows(u32, false, &acc, thr_removed, thr_weights, d);
         tileRows(u32, true, &acc, thr_added, thr_weights, d);
         target.ptr[d..][0..V].* = acc;

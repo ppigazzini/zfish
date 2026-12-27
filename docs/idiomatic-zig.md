@@ -1090,8 +1090,8 @@ unpacked.
 
 The fourth is the clearest case of a sibling result being a hypothesis about the OTHER
 compiler, and it is now refuted on TWO tiers: **1.00040** at native avx512icl and
-**1.00112** at avx2, where the sibling reads clang -0.28%. `tileRow` computes `index * half_dimensions + tile_off` as one expression, so
-LLVM already folds the whole thing into a scaled-index addressing mode; pre-adding
+**1.00112** at avx2, where the sibling reads clang -0.28%. `tileRow` loads from a row's address plus `tile_off`, and
+LLVM already folds that sum into the load's addressing mode; pre-adding
 `tile_off` to the weight base once per tile only adds the pointer arithmetic back, at
 **+3 Ir/node** (5121 -> 5124, native x86-64-avx512icl, paired perf_counters). The sibling
 reads clang -0.28% for it because its `apply` added the tile offset INSIDE the row loop,

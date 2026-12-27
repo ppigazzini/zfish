@@ -94,6 +94,13 @@ pub const threat_weights_count = half_dimensions * threat_and_pp_dimensions; // 
 pub const threat_only_weights_count = half_dimensions * threat_dimensions; // i8
 pub const pp_only_weights_count = half_dimensions * pp_dimensions; // i8
 
+/// Turn a threat or pawn-pair index into its row's byte offset in the concatenated region. The
+/// feature sets list rows by it: an update reads a row once per tile, and would scale an index
+/// there each time.
+pub inline fn threatRowOffset(index: u32) u32 {
+    return index * @as(u32, half_dimensions);
+}
+
 /// Lay out the in-memory byte offsets (member order, each alignas(64)): biases,
 /// weights(psq), threatAndPpWeights.
 pub const biases_off = 0;
@@ -118,6 +125,8 @@ comptime {
     // Each psq block starts on a cache line, so the block-weight pointer keeps the
     // region's align(64) type.
     std.debug.assert(psq_block_weights_bytes % cache_line_bytes == 0);
+    // Every threat and pawn-pair row offset fits the u32 threatRowOffset returns.
+    std.debug.assert(threat_weights_count <= std.math.maxInt(u32));
 }
 
 // ---- tests ------------------------------------------------------------------

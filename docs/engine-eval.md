@@ -429,8 +429,10 @@ word addresses both threat tables as it is, so no field is unpacked on the way.
 `nnue_feature.ppAppendChanged` then appends the pawn-pair delta — the pairs touching a
 changed pawn, computed from the ply's before/after pawn bitboards — onto the **same**
 removed/added lists (their indices continue past the threats into the shared weight
-region; the two out-lists swap for a backward walk, mirroring upstream's swapped
-`append_changed_indices` arguments). The
+region). Both list a row by its byte offset in that region
+(`nnue_dimensions.threatRowOffset`), not by its index, so no tile scales one again. The two
+out-lists swap for a backward walk, mirroring upstream's swapped
+`append_changed_indices` arguments. The
 apply itself: `nnue_acc_rowops.applyCombinedDelta` tiles the accumulator, holds each
 tile in a register, and walks the weight rows *inside* the tile — so the accumulator
 is loaded and stored once per tile rather than once per row.
@@ -445,7 +447,8 @@ bytes, `pmaddubsw` the pairs against a vector of ones. Here the one-row widen is
 `pmovsxbw` straight from memory, which a pair can at best match: ported at every width, with
 upstream's load-time block permutation for the 256- and 512-bit pairs, it measured
 instructions per node +4.1% native, +1.4% avx2 and +8.4% sse41. It paid only below SSE4.1,
-and went with those tiers (upstream `e3eb46621`).
+and went with those tiers (upstream `e3eb46621`). Upstream's later form, every row of an
+update in one list and the weights offset by 128 at load, measured +3.9% at avx2.
 
 On an Apple CPU model `tileRows`
 sums the i8 rows it removes and subtracts the sum once (`apple_tuned`): the same wrapping

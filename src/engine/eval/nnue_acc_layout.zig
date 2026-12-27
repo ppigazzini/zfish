@@ -66,8 +66,8 @@ pub const psq_index_capacity: usize = 32;
 /// 32 index words with one unmasked 512-bit store instead of widening them to u32 first.
 /// The comptime assert below is what keeps the narrowing honest.
 pub const PsqIndex = u16;
-/// Holds the per-ply threat AND pawn-pair changed-feature indices (both index the shared
-/// threatAndPp weight rows). Upstream's IndexList is ValueList<u16, 256>.
+/// Bounds a ply's changed threats AND pawn pairs in one direction, each listed by its row's
+/// offset in the shared threatAndPp weights. Upstream's IndexList is ValueList<u16, 256>.
 pub const threat_index_capacity: usize = 256;
 /// FullThreats::Dimensions (SFNNv16); also PP_3Wide's IndexBase.
 pub const threat_dimensions: u32 = dims.threat_dimensions;

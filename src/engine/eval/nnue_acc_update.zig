@@ -333,7 +333,7 @@ fn refreshCombined(
         stateAccumulationMut(psq_feature, latest_index, stack, perspective),
         removed[0..removed_len],
         added[0..added_len],
-        active.indices[0..active.len],
+        active.rows[0..active.len],
         featureTransformerPsqWeights(feature_transformer, block),
         featureTransformerThreatWeights(feature_transformer),
     );
@@ -407,7 +407,7 @@ fn applyCombined(
         }), !forward);
     }
 
-    // --- Threat changed-feature indices ---
+    // --- Threat changed-feature rows ---
     const thr_diff = if (forward)
         threatDiff(stateBytesConst(threat_feature, target_index, stack))
     else

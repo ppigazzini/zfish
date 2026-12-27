@@ -1,7 +1,7 @@
 //! Own the PP_3Wide (pawn-pair) feature set -- upstream Features::PP_3Wide. Every pair of
 //! pawns on the same or an adjacent file (ranks 2-7) is one feature. Its indices are
 //! concatenated onto the threats -- base pp_index_base -- so they share the threatAndPp
-//! weight rows and merge into the same removed/added/active index lists the threat kernels
+//! weight rows and merge into the same removed/added/active row lists the threat kernels
 //! consume.
 //!
 //! Split out of nnue_feature.zig, which the god-file gate put over its line when the
@@ -14,6 +14,7 @@ const squareBb = nnue_feature_bb.squareBb;
 const luts = @import("nnue_feature_luts.zig");
 const orient_tbl = luts.orient_tbl;
 const pp_index_base = luts.pp_index_base;
+const threatRowOffset = luts.threatRowOffset;
 const pawn_pair_bb = luts.pawn_pair_bb;
 const white = luts.white;
 const black = luts.black;
@@ -51,14 +52,14 @@ pub fn ppAppendActive(result: *FullAppendResult, perspective: u8, king_square: u
         while (ww != 0) {
             const to: u8 = @intCast(@ctz(ww));
             ww &= ww - 1;
-            result.indices[result.len] = ppMakeIndex(perspective, white, from, to, white, king_square);
+            result.rows[result.len] = threatRowOffset(ppMakeIndex(perspective, white, from, to, white, king_square));
             result.len += 1;
         }
         var wb = band & black_pawns;
         while (wb != 0) {
             const to: u8 = @intCast(@ctz(wb));
             wb &= wb - 1;
-            result.indices[result.len] = ppMakeIndex(perspective, white, from, to, black, king_square);
+            result.rows[result.len] = threatRowOffset(ppMakeIndex(perspective, white, from, to, black, king_square));
             result.len += 1;
         }
     }
@@ -71,7 +72,7 @@ pub fn ppAppendActive(result: *FullAppendResult, perspective: u8, king_square: u
         while (bk != 0) {
             const to: u8 = @intCast(@ctz(bk));
             bk &= bk - 1;
-            result.indices[result.len] = ppMakeIndex(perspective, black, from, to, black, king_square);
+            result.rows[result.len] = threatRowOffset(ppMakeIndex(perspective, black, from, to, black, king_square));
             result.len += 1;
         }
     }
@@ -93,14 +94,14 @@ fn ppGenerate(perspective: u8, king_square: u8, updated_w: u64, updated_b: u64, 
         while (pb != 0) {
             const to: u8 = @intCast(@ctz(pb));
             pb &= pb - 1;
-            out[len] = ppMakeIndex(perspective, a_col, a, to, black, king_square);
+            out[len] = threatRowOffset(ppMakeIndex(perspective, a_col, a, to, black, king_square));
             len += 1;
         }
         var pw = pawns_w & mask;
         while (pw != 0) {
             const to: u8 = @intCast(@ctz(pw));
             pw &= pw - 1;
-            out[len] = ppMakeIndex(perspective, a_col, a, to, white, king_square);
+            out[len] = threatRowOffset(ppMakeIndex(perspective, a_col, a, to, white, king_square));
             len += 1;
         }
     }
@@ -164,18 +165,18 @@ fn ppGenerateBoth(
         while (pb != 0) {
             const to: u8 = @intCast(@ctz(pb));
             pb &= pb - 1;
-            w_out[w_len] = ppMakeIndex(white, a_col, a, to, black, white_ksq);
+            w_out[w_len] = threatRowOffset(ppMakeIndex(white, a_col, a, to, black, white_ksq));
             w_len += 1;
-            b_out[b_len] = ppMakeIndex(black, a_col, a, to, black, black_ksq);
+            b_out[b_len] = threatRowOffset(ppMakeIndex(black, a_col, a, to, black, black_ksq));
             b_len += 1;
         }
         var pw = pawns_w & mask;
         while (pw != 0) {
             const to: u8 = @intCast(@ctz(pw));
             pw &= pw - 1;
-            w_out[w_len] = ppMakeIndex(white, a_col, a, to, white, white_ksq);
+            w_out[w_len] = threatRowOffset(ppMakeIndex(white, a_col, a, to, white, white_ksq));
             w_len += 1;
-            b_out[b_len] = ppMakeIndex(black, a_col, a, to, white, black_ksq);
+            b_out[b_len] = threatRowOffset(ppMakeIndex(black, a_col, a, to, white, black_ksq));
             b_len += 1;
         }
     }

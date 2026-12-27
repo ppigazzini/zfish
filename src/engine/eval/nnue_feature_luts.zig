@@ -18,9 +18,9 @@ pub const FullAppendChangedLens = struct {
 
 pub const FullAppendResult = struct {
     len: usize,
-    // Holds threats AND pawn-pair active indices for one perspective's refresh (both feed
-    // the shared threatAndPp weight rows). Upstream's IndexList is ValueList<u16, 256>.
-    indices: [256]u32,
+    // Holds the active threats AND pawn pairs of one perspective's refresh, each by its row's
+    // offset in the shared threatAndPp weights. Upstream's IndexList is ValueList<u16, 256>.
+    rows: [256]u32,
 };
 const nnue_feature_bb = @import("nnue_feature_bb.zig");
 const makePiece = nnue_feature_bb.makePiece;
@@ -200,6 +200,7 @@ pub const threat_attack_mask = (1 << threat_less_shift) - 1;
 pub const ps_nb: u32 = 11 * 64;
 /// FullThreats::Dimensions (SFNNv16): the threat feature count, also PP_3Wide's IndexBase.
 pub const full_dimensions: u32 = dims.threat_dimensions;
+pub const threatRowOffset = dims.threatRowOffset;
 
 // ---- PP_3Wide (pawn-pair) feature set ---------------------------------------
 // Pawn ids run over ranks 2-7 (48 squares) per color: id = 48*color + (square - SQ_A2).

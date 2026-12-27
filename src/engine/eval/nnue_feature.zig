@@ -111,10 +111,10 @@ pub noinline fn fullAppendChanged(
         const index = threatIndex(x);
         if (index >= full_dimensions) continue;
         if ((x >> 31) != 0) {
-            added_out[added_len] = index;
+            added_out[added_len] = threatRowOffset(index);
             added_len += 1;
         } else {
-            removed_out[removed_len] = index;
+            removed_out[removed_len] = threatRowOffset(index);
             removed_len += 1;
         }
     }
@@ -155,13 +155,13 @@ pub noinline fn fullAppendChangedBoth(
 
         const w_index = threatIndex(raw ^ white_mask);
         if (w_index < full_dimensions) {
-            w_out[k][w_len[k]] = w_index;
+            w_out[k][w_len[k]] = threatRowOffset(w_index);
             w_len[k] += 1;
         }
 
         const b_index = threatIndex(raw ^ black_mask);
         if (b_index < full_dimensions) {
-            b_out[k][b_len[k]] = b_index;
+            b_out[k][b_len[k]] = threatRowOffset(b_index);
             b_len[k] += 1;
         }
     }
@@ -277,8 +277,8 @@ fn appendFullActiveIndex(
     const index = threatIndex(record ^ mask);
 
     if (index < full_dimensions) {
-        std.debug.assert(result.len < result.indices.len);
-        result.indices[result.len] = index;
+        std.debug.assert(result.len < result.rows.len);
+        result.rows[result.len] = threatRowOffset(index);
         result.len += 1;
     }
 }
@@ -313,6 +313,7 @@ const threat_attack = luts.threat_attack;
 const threat_less_shift = luts.threat_less_shift;
 const threat_attack_mask = luts.threat_attack_mask;
 const full_dimensions = luts.full_dimensions;
+const threatRowOffset = luts.threatRowOffset;
 pub const FullAppendResult = luts.FullAppendResult;
 pub const FullAppendChangedLens = luts.FullAppendChangedLens;
 const pp_index_base = luts.pp_index_base;
