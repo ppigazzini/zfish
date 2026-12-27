@@ -104,6 +104,10 @@ ROWS=(
     # -- none of them sends `movetime 0`, and a search that never ends produces no line to
     # diff. It is only a HANG, which is the one thing the rest of this battery cannot express.
     "liveness|src/shell/uci_parse.zig|clampClock(&notice, allocator, \"movetime\", v, 1, 1)|clampClock(&notice, allocator, \"movetime\", v, 0, 0)|a movetime of zero stops bounding the search"
+    # The wait on the thread that reads `stop`. A bounded search ends by itself, so only a
+    # command sent behind an unbounded one, or behind a ponder, can tell either stop is gone.
+    "liveness|src/shell/engine/control.zig|if (!engine_ptr.search_is_bounded or pondering)|if (pondering)|a command waits for a search that has no limit"
+    "liveness|src/shell/engine/control.zig|if (!engine_ptr.search_is_bounded or pondering)|if (!engine_ptr.search_is_bounded)|a command waits for a ponder nothing ends"
     # The two edge rules of arch-report, on the table rather than on an import line: a
     # declared edge changes no byte of the binary, so no value gate can see either.
     "arch-report|build/modules.zig|    .{ .from = \"thread\", .imp = \"state_list\",|    .{ .from = \"thread\", .imp = \"option\", .to = \"option\" },\n    .{ .from = \"thread\", .imp = \"state_list\",|a platform module may import a shell one"

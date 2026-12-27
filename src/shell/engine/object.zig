@@ -67,6 +67,8 @@ pub const EngineObject = struct {
     /// Say whether a search may have written the TT and the histories since they were last
     /// filled. Only the UCI thread reads or writes it.
     dirty: bool = true,
+    /// Say whether the last search ends without a `stop`. Only the UCI thread reads or writes it.
+    search_is_bounded: bool = true,
 
     pub fn fromBuffer(buf: *anyopaque) *EngineObject {
         return @ptrCast(@alignCast(buf));

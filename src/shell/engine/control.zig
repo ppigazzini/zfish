@@ -62,7 +62,7 @@ pub fn searchClearEngine(engine_ptr: *engine_object.EngineObject) void {
     // thread 0 -- it is the "wait for the helpers" primitive -- and the main thread outlives them:
     // it stops the helpers, joins them, then emits the PV and bestmove. Clearing the TT while it
     // is still in that tail races its reads.
-    thread_port.waitThread(threads, 0);
+    finishSearchEngine(engine_ptr);
 
     // Borrow the model's own storage: setValue installs a new value before dispatching the
     // on-change callback, so a callback that lands here reads the installed one.
@@ -90,6 +90,16 @@ pub fn stopEngine(engine_ptr: *engine_object.EngineObject) void {
 
 pub fn waitForSearchFinishedEngine(engine_ptr: *engine_object.EngineObject) void {
     thread_port.waitThread(engine_ptr.threadsPtr(), 0);
+}
+
+/// Wait for the running search, and first stop one that has no limit of its own. The caller is
+/// on the thread that reads `stop`, so nothing else could end that search. A bounded search
+/// runs to its end: a script that pipes `go depth 20` and then `ucinewgame` or another `go`
+/// expects the depth it asked for.
+pub fn finishSearchEngine(engine_ptr: *engine_object.EngineObject) void {
+    const pondering = if (engine_ptr.threadsPtr().mainManager()) |m| m.pondering() else false;
+    if (!engine_ptr.search_is_bounded or pondering) stopEngine(engine_ptr);
+    waitForSearchFinishedEngine(engine_ptr);
 }
 
 test {

@@ -203,6 +203,9 @@ pub const SearchManager = struct {
     pub inline fn setPonder(self: *SearchManager, v: bool) void {
         @atomicStore(u8, &self.ponder, @intFromBool(v), .monotonic);
     }
+    pub inline fn pondering(self: *const SearchManager) bool {
+        return @atomicLoad(u8, &self.ponder, .monotonic) != 0;
+    }
     pub inline fn setStopOnPonderhit(self: *SearchManager, v: bool) void {
         self.stop_on_ponderhit = @intFromBool(v);
     }

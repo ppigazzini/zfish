@@ -43,6 +43,12 @@ pub const LimitsType = struct {
     pub inline fn perftValue(self: *const LimitsType) usize {
         return @intCast(self.perft);
     }
+    /// Say whether a search for side `us` reaches a limit of its own. `mate` is not one: it ends
+    /// the search only once a mate is found. Neither is the other side's clock.
+    pub fn endsWithoutStop(self: *const LimitsType, us: usize) bool {
+        return self.infinite == 0 and
+            (self.depth != 0 or self.nodes != 0 or self.movetime != 0 or self.time[us] != 0);
+    }
     /// Count the `go searchmoves` entries -- the slice length.
     pub inline fn searchmoveCount(self: *const LimitsType) usize {
         return self.searchmoves.len;

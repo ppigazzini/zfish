@@ -94,7 +94,7 @@ token into a `CommandKind`, and hands the rest to the engine face:
 | `position` | parse the FEN and move list, set the position |
 | `go` | emit the NUMA/thread info lines, then perft or `startThinking` |
 | `stop` / `ponderhit` | `stop` raises the stop flag only (`stopEngine`), leaving `ponder` as `go` set it — the busy-wait is `!stop and (ponder or infinite)`, so stop alone releases it; `ponderhit` **clears** ponder (`setPonderhitEngine(engine, 0)`) — `setPonderhit(x)` calls `setPonder(x != 0)` |
-| `ucinewgame` | clear the search state |
+| `ucinewgame` | wait for the search, stopping one that has no limit, and clear the search state |
 | `quit` | stop the pool and leave the loop |
 | `flip` | read the live FEN, flip it, re-set the position |
 | `bench` / `speedtest` | run the bench / benchmark command scripts |
@@ -196,10 +196,13 @@ is the one already blocked in the wait, so neither `stop` nor `quit` is read aga
 closed that wedge in a14e8ec4d by stopping first, for `setoption` and, until 5266764b1 made it
 touch no network, `export_net`; zfish does the same. It stops a **bounded** search too: `go` is asynchronous, so a piped
 `setoption` behind a `go depth N` ends that search wherever it has reached. A script that
-means "after this search" waits for its `bestmove` or sends `ucinewgame`, which waits without
-stopping — `driver-golden`'s battery does exactly that before it drops to one PV line. An
-option arriving during a ponder ends that ponder. Gated by `parity-async`'s third
-invariant, which sends `setoption` inside `go infinite`.
+means "after this search" waits for its `bestmove` or sends `ucinewgame`: that command and a
+second `go` let a bounded search run to its end — `driver-golden`'s battery does exactly that
+before it drops to one PV line — and stop one that has no limit of its own
+(`control.finishSearchEngine`). `mate` is not a limit, and neither is the other side's clock
+(`LimitsType.endsWithoutStop`). Upstream waits in both cases, and hangs. An option arriving
+during a ponder ends that ponder. Gated by `parity-async`'s third invariant, which sends
+`setoption` inside `go infinite`, and by `tools/liveness.sh`, which sends the other two.
 
 The engine never imports `option.zig`. `main` injects the readers onto the
 `option_source` seam at startup, so the search reads `MultiPV`, the Syzygy settings,
@@ -315,5 +318,5 @@ pinned model.
 
 **One search at a time.** The live `SharedState` is a single static rebuilt per search
 and never aliased; workers only read it while a search runs. `setoption` and the
-reconfigure chain wait for the search to finish first — and `setoption` stops it before
-waiting, or the wait on an unbounded one is a deadlock rather than a wait (above).
+reconfigure chain wait for the search to finish first — and stop it before waiting where it
+would never end by itself (above).

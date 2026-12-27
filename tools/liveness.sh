@@ -115,6 +115,14 @@ run_case "setoption during go ponder     (8032edb2)" \
     'position startpos\ngo ponder\nsetoption name Hash value 32\n'
 
 echo
+echo "== a command that waits for a search nothing but stop can end =="
+for go in "infinite" "ponder wtime 1000 btime 1000" "" "mate 1" "btime 1000"; do
+    for next in "ucinewgame" "go depth 1"; do
+        run_case "$(printf '%-34s then %s' "go $go" "$next")" "position startpos\ngo $go\n$next\n"
+    done
+done
+
+echo
 echo "== a search whose own limit is the defect =="
 run_case "go movetime 0                  (bd141a4e)" \
     'position startpos\ngo movetime 0\n'

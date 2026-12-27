@@ -52,6 +52,7 @@ const setTtSizeEngine = engine_control.setTtSizeEngine;
 const searchClearEngine = engine_control.searchClearEngine;
 const waitForSearchFinishedEngine = engine_control.waitForSearchFinishedEngine;
 const stopEngine = engine_control.stopEngine;
+const finishSearchEngine = engine_control.finishSearchEngine;
 const printInfoString = engine_nnue.printInfoString;
 const verifyNetwork = engine_nnue.verifyNetwork;
 const requireNetworkLoaded = engine_nnue.requireNetworkLoaded;
@@ -336,9 +337,11 @@ pub fn applySetOptionEngine(engine_ptr: *engine_object.EngineObject, name_ptr: [
 }
 
 pub fn goEngine(engine_ptr: *engine_object.EngineObject, limits_ptr: *const worker_layout.LimitsType) void {
+    finishSearchEngine(engine_ptr);
     engine_ptr.dirty = true;
     std.debug.assert(limits_ptr.perftValue() == 0);
     verifyNetwork();
+    engine_ptr.search_is_bounded = limits_ptr.endsWithoutStop(engine_ptr.positionPtr().side_to_move);
     // Handle startThinking's root-move setup OOM here (selected-moves / root-fen / RootMoves /
     // per-thread contexts): it now propagates OOM as `!void`, and this is the single handling
     // boundary for the `go` path. A search that cannot allocate its root setup is
