@@ -103,6 +103,16 @@ pub fn runResetDeterminism(gpa: std.mem.Allocator, io: Io, bin: []const u8) nore
     // Set each option to the value it already has: after a search that still clears.
     const t = resetSearch(&s, "setoption name Threads value 1\n"); // rebuilds the pool: full reset
     const h = resetSearch(&s, "setoption name Hash value 16\n"); // clears the TT, keeps the histories
+    // Resize the pool behind a refused topology: it must bind as if the option never came.
+    const mark = s.buffered().len;
+    s.send("setoption name NumaPolicy value x\nsetoption name Threads value 2\nisready\n");
+    if (!s.fillUntil("readyok"))
+        fail("reset-determinism: no readyok after a refused NumaPolicy", .{});
+    var after = lines(s.buffered()[mark..]);
+    var unbound = false;
+    while (after.next()) |raw| unbound = unbound or std.mem.eql(u8, trimCR(raw), "info string Using 2 threads");
+    if (!unbound)
+        fail("reset-determinism: a refused NumaPolicy changed how the next pool binds: {s}", .{s.buffered()[mark..]});
     _ = s.finish();
 
     if (a.nodes == null or b.nodes == null or f.nodes == null or c.nodes == null or
@@ -121,7 +131,7 @@ pub fn runResetDeterminism(gpa: std.mem.Allocator, io: Io, bin: []const u8) nore
     if (h.nodes.? == b.nodes.?)
         fail("reset-determinism: Hash at its current value did NOT clear the TT -- still reusing ({d} nodes)", .{b.nodes.?});
 
-    std.debug.print("reset-determinism: OK (ucinewgame A==C exact nodes={?d}; TT reuse {?d}->{?d} live; Clear Hash clears TT -> {?d})\n", .{ a.nodes, a.nodes, b.nodes, f.nodes });
+    std.debug.print("reset-determinism: OK (ucinewgame A==C exact nodes={?d}; TT reuse {?d}->{?d} live; Clear Hash clears TT -> {?d}; a refused NumaPolicy binds nothing)\n", .{ a.nodes, a.nodes, b.nodes, f.nodes });
     std.process.exit(0);
 }
 

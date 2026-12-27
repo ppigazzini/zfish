@@ -372,6 +372,7 @@ pub fn setNumaConfigFromOptionEngine(engine_ptr: *engine_object.EngineObject, op
         return false; // reject: keep the previous config, do not resize
     }
 
+    engine_ptr.bind_policy = .fromOption(option_text);
     resizeThreadsEngine(engine_ptr);
     return true;
 }
@@ -381,6 +382,7 @@ pub fn resizeThreads(
     threads: *worker_layout.ThreadPool,
     tt: *worker_layout.TranspositionTable,
     shared_hists: *search_driver.SharedHistoriesMap,
+    policy: numa.BindPolicy,
 ) !void {
     thread_port.waitForSearchFinished(threads);
 
@@ -394,7 +396,7 @@ pub fn resizeThreads(
     try thread_port.reconfigure(
         threads,
         option_port.optionThreads(),
-        .fromOption(option_port.strByName("NumaPolicy")),
+        policy,
         numa_context,
         shared_state,
     );
@@ -418,6 +420,7 @@ pub fn resizeThreadsEngine(engine_ptr: *engine_object.EngineObject) void {
         engine_ptr.threadsPtr(),
         engine_ptr.ttPtr(),
         sharedHistoriesPtr(),
+        engine_ptr.bind_policy,
     ) catch |err| reportThreadPoolFailure(err);
     // The rebuild filled the histories and the TT.
     engine_ptr.dirty = false;

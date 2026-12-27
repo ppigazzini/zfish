@@ -182,7 +182,7 @@ dispatches:
 | Option | On change |
 | --- | --- |
 | `Debug Log File` | open/close the log tee |
-| `NumaPolicy` | set the NUMA config, resize the threads, report |
+| `NumaPolicy` | set the NUMA config, resize the threads, report; a value that does not parse is refused and changes neither the config nor the binding |
 | `Threads` | resize the threads unless the pool is unused and already that size, report the allocation |
 | `Hash` | resize the transposition table unless nothing has searched and it is already that size |
 | `Clear Hash` | clear the search state |

@@ -108,6 +108,9 @@ ROWS=(
     # command sent behind an unbounded one, or behind a ponder, can tell either stop is gone.
     "liveness|src/shell/engine/control.zig|if (!engine_ptr.search_is_bounded or pondering)|if (pondering)|a command waits for a search that has no limit"
     "liveness|src/shell/engine/control.zig|if (!engine_ptr.search_is_bounded or pondering)|if (!engine_ptr.search_is_bounded)|a command waits for a ponder nothing ends"
+    # A refused option. Bind from the option text again, which keeps the value that was refused:
+    # the reply still says the previous config is kept, and only the next pool shows otherwise.
+    "parity-reset|src/shell/engine/session.zig|        engine_ptr.bind_policy,\n    ) catch|        .fromOption(option_port.strByName(\"NumaPolicy\")),\n    ) catch|a refused NumaPolicy binds the next pool"
     # The two edge rules of arch-report, on the table rather than on an import line: a
     # declared edge changes no byte of the binary, so no value gate can see either.
     "arch-report|build/modules.zig|    .{ .from = \"thread\", .imp = \"state_list\",|    .{ .from = \"thread\", .imp = \"option\", .to = \"option\" },\n    .{ .from = \"thread\", .imp = \"state_list\",|a platform module may import a shell one"

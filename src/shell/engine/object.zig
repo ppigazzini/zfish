@@ -69,6 +69,8 @@ pub const EngineObject = struct {
     dirty: bool = true,
     /// Say whether the last search ends without a `stop`. Only the UCI thread reads or writes it.
     search_is_bounded: bool = true,
+    /// Hold the last NumaPolicy accepted. The option itself keeps a refused value.
+    bind_policy: numa.BindPolicy = .auto,
 
     pub fn fromBuffer(buf: *anyopaque) *EngineObject {
         return @ptrCast(@alignCast(buf));

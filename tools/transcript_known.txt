@@ -40,6 +40,15 @@
 EXPIRING	^< info string Network replica [0-9]+: Shared memory\.$
 EXPIRING	^> info string Network replica [0-9]+: Local memory\.$
 
+# After a NumaPolicy it refuses, upstream keeps its previous topology and binds the next pool to
+# it all the same: ThreadPool::set reads the refused string, and any string but `auto` and
+# `none` binds. zfish keeps the previous policy along with the topology, so nothing is bound.
+#
+# EXPIRING because it is upstream's defect: the day upstream keeps the policy too, the lines
+# agree. Each side pins the thread count the cases set.
+EXPIRING	^< info string Using 4 threads with NUMA node thread binding: 4/[0-9]+$
+EXPIRING	^> info string Using 4 threads$
+
 # zfish compiles no C++, so it reports the Zig toolchain where upstream reports clang/gcc, and
 # the two are built at different -Darch/ARCH tiers. Reporting the toolchain that ACTUALLY
 # built the binary is correct, not a gap; docs/shell.md states it, and matching upstream's
