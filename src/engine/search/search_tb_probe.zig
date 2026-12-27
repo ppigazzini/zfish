@@ -58,10 +58,11 @@ pub inline fn probeAtNode(
     alpha: i32,
     beta: i32,
     pos_key: u64,
+    unadjusted_static_eval: i32,
     writer: anytype,
 ) Outcome {
     if (ctx.worker.tb_config.cardinality == 0) return .none;
-    return probeLoaded(ctx, pos_ptr, ss, pv_node, depth, alpha, beta, pos_key, writer);
+    return probeLoaded(ctx, pos_ptr, ss, pv_node, depth, alpha, beta, pos_key, unadjusted_static_eval, writer);
 }
 
 noinline fn probeLoaded(
@@ -73,6 +74,7 @@ noinline fn probeLoaded(
     alpha: i32,
     beta: i32,
     pos_key: u64,
+    unadjusted_static_eval: i32,
     writer: anytype,
 ) Outcome {
     const pos = pos_ptr;
@@ -105,7 +107,7 @@ noinline fn probeLoaded(
     else
         sv.bound_exact;
     if (b == sv.bound_exact or (if (b == sv.bound_lower) value >= beta else value <= alpha)) {
-        tt.entrySave(writer, pos_key, search.valueToTt(value, ss.ply), @intFromBool(ss.tt_pv), b, @min(sv.max_ply - 1, depth + 6), sv.depth_none, 0, sv.value_none, ctx.generation);
+        tt.entrySave(writer, pos_key, search.valueToTt(value, ss.ply), @intFromBool(ss.tt_pv), b, @min(sv.max_ply - 1, depth + 6), sv.depth_none, 0, unadjusted_static_eval, ctx.generation);
         return .{ .cutoff = value };
     }
     if (pv_node) {

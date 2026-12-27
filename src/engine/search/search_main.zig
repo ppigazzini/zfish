@@ -309,7 +309,7 @@ pub fn searchImpl(ctx: *const QCtx, pos_ptr: *Position, ss_ptr: *SearchStack, al
     // Step 7. Probe the tablebases -- search_tb_probe owns the whole block (cold: a default
     // build has cardinality 0, so bench never enters it).
     if (!root_node and excluded_move == 0) {
-        switch (search_tb_probe.probeAtNode(ctx, pos_ptr, ss, pv_node, depth, alpha, beta, pos_key, writer)) {
+        switch (search_tb_probe.probeAtNode(ctx, pos_ptr, ss, pv_node, depth, alpha, beta, pos_key, unadjusted_static_eval, writer)) {
             .none => {},
             .cutoff => |v| return v,
             .raise_alpha => |v| {
