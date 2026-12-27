@@ -2,14 +2,11 @@
 // list of NUMA nodes, each an ascending, unique set of CPU indices, plus a
 // cpu->node index and the customAffinity flag.
 //
-// Cover the data structure, the queries, fromString (user "NumaPolicy a-b:c-d"
-// parsing), fromSystem, distributeThreads, and suggestsBindingThreads (the
-// bind/no-bind decision). Note fromSystem builds a single node holding every online CPU
-// -- the single-node target the engine runs on -- so suggestsBinding is false there;
-// leave a multi-node /sys topology read + BundledL3 split unimplemented.
+// Cover the data structure, the queries, distributeThreads, and suggestsBindingThreads (the
+// bind/no-bind decision). Two readers fill it: policy.zig from the user's string, system.zig
+// from the host.
 
 const std = @import("std");
-const builtin = @import("builtin");
 
 const Node = std.ArrayList(usize); // hold ascending, unique CPU indices
 
@@ -106,46 +103,6 @@ pub const NumaConfig = struct {
         return out.toOwnedSlice(gpa);
     }
 
-    /// Build the topology from the system: one node holding every CPU the process may run
-    /// on, not custom-affinity. Take the CPU INDICES from the affinity mask rather than
-    /// counting them and numbering 0..n-1 — upstream's `from_system_numa` respects the
-    /// process affinity, so a process pinned to `4-7` is a node of {4,5,6,7}, and
-    /// numbering from zero would report a topology the engine is not running on. Fall
-    /// back to 0..n-1 where there is no mask to read: off Linux, and on Linux when the
-    /// syscall is refused (a seccomp sandbox or a filtered container). Leave a multi-node
-    /// /sys read + BundledL3 split unimplemented (it only matters on real multi-socket
-    /// hosts, and the WSL2/CI gate target exposes no NUMA nodes).
-    pub fn fromSystem(allocator: std.mem.Allocator) error{OutOfMemory}!NumaConfig {
-        var cfg: NumaConfig = .empty(allocator);
-        errdefer cfg.deinit();
-
-        if (builtin.target.os.tag == .linux) {
-            const linux = std.os.linux;
-            var set: linux.cpu_set_t = undefined;
-            @memset(std.mem.asBytes(&set), 0);
-            // Check the return: on failure the mask stays all-zero and the bit walk below
-            // would report an EMPTY cpu set as if the process were bound to nothing.
-            const rc = linux.sched_getaffinity(0, @sizeOf(linux.cpu_set_t), &set);
-            if (linux.errno(rc) == .SUCCESS) {
-                const bits = @bitSizeOf(usize);
-                const total = set.len * bits;
-                var found = false;
-                for (0..total) |i| {
-                    if ((set[i / bits] >> @as(u6, @intCast(i % bits))) & 1 == 0) continue;
-                    if (!try cfg.addCpuToNode(0, i)) unreachable;
-                    found = true;
-                }
-                if (found) return cfg;
-            }
-        }
-
-        const count = @max(std.Thread.getCpuCount() catch 1, 1);
-        for (0..count) |c| {
-            if (!try cfg.addCpuToNode(0, c)) unreachable;
-        }
-        return cfg;
-    }
-
     /// Assign each of `num_threads` threads to a NUMA node, balancing by fill ratio:
     /// single node -> all node 0; otherwise greedily place each thread on the node
     /// with the lowest (occupation+1)/size. Let the caller own the returned slice.
@@ -214,7 +171,7 @@ pub const NumaConfig = struct {
 
 fn insertSorted(node: *Node, allocator: std.mem.Allocator, cpu: usize) error{OutOfMemory}!void {
     // Append when the CPU is already the highest, which is what a `lo-hi` range element and
-    // the /sys affinity walk both produce. Scanning from the front instead costs O(n) per
+    // the kernel's own CPU lists both produce. Scanning from the front instead costs O(n) per
     // insert, so a node built in ascending order was quadratic: `NumaPolicy 0-1048575` --
     // ONE element, sized exactly at upstream's own MaxIndices bound -- took over 30 s and
     // left the engine unable to answer `isready`. Upstream holds a node in a
@@ -317,26 +274,6 @@ test "insertSorted stays fast on an ascending node, not quadratic" {
     try testing.expectEqualSlices(usize, &.{ 1, 3, 5, 7, 9 }, mixed.nodes.items[0].items);
 }
 
-test "fromSystem names the CPUs the process may run on, not 0..n-1" {
-    var cfg = try NumaConfig.fromSystem(testing.allocator);
-    defer cfg.deinit();
-
-    // One node, non-empty, and every index it holds is one this process can be scheduled
-    // on -- the property that makes the reported topology the one actually in use.
-    try testing.expectEqual(@as(usize, 1), cfg.numNodes());
-    try testing.expect(cfg.numCpus() >= 1);
-    try testing.expect(!cfg.custom_affinity);
-    try testing.expectEqual(cfg.numCpus(), cfg.numCpusInNode(0));
-
-    // Hold the node ascending and unique, which toString's run-collapsing relies on.
-    const cpus = cfg.nodes.items[0].items;
-    var prev: ?usize = null;
-    for (cpus) |cpu| {
-        if (prev) |p| try testing.expect(cpu > p);
-        prev = cpu;
-    }
-}
-
 test "suggestsBindingThreads: custom affinity binds; a single node never does" {
     // bind always for user-set affinity
     var custom: NumaConfig = .empty(testing.allocator);
@@ -357,18 +294,10 @@ test "suggestsBindingThreads: custom affinity binds; a single node never does" {
     try testing.expect(!sys.suggestsBindingThreads(64));
 }
 
-test "fromSystem yields a single non-empty node, not custom affinity" {
-    var cfg = try NumaConfig.fromSystem(testing.allocator);
-    defer cfg.deinit();
-    try testing.expectEqual(@as(usize, 1), cfg.numNodes());
-    try testing.expect(cfg.numCpusInNode(0) >= 1);
-    try testing.expect(!cfg.custom_affinity);
-    try testing.expect(!cfg.suggestsBindingThreads(1)); // cover single node, single thread
-}
-
 test "distributeThreads: single node -> all node 0" {
-    var cfg = try NumaConfig.fromSystem(testing.allocator);
+    var cfg: NumaConfig = .empty(testing.allocator);
     defer cfg.deinit();
+    for (0..4) |c| _ = try cfg.addCpuToNode(0, c);
     const ns = try cfg.distributeThreads(testing.allocator, 5);
     defer testing.allocator.free(ns);
     try testing.expectEqualSlices(usize, &.{ 0, 0, 0, 0, 0 }, ns);

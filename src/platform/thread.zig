@@ -233,32 +233,22 @@ pub fn reconfigure(
     for (0..node_count) |node_index| {
         const count = threads_per_node[node_index];
         if (count != 0) {
-            try runtime_hooks.shared_state_insert_history(
-                shared_state,
-                numa_config,
-                node_index,
-                nextPowerOfTwo(count),
-                @intFromBool(do_bind),
-            );
+            try runtime_hooks.shared_state_insert_history(shared_state, node_index, nextPowerOfTwo(count));
         }
     }
 
-    // Build the threads (idle loop + Worker) into the pool's threads slice via
-    // the thread pool. Single-node host (do_bind == false): numaIndex 0,
-    // idxInNuma == idx, totalNuma == requested.
+    // Build the threads (idle loop + Worker) into the pool's threads slice. Unbound threads
+    // all count as node 0's.
     try thread_pool.set(
         pool,
         @constCast(shared_state),
         requested,
+        if (do_bind) .{ .context = numa_config, .nodes = bound_nodes } else null,
     );
 
-    // Assign the bound footprint AFTER set(): set() clears it (it is the single-node
-    // path's owner of that slot), so assigning before was silently undone -- boundCount()
-    // came back 0 and verifyThreadGraph aborted the process on every NumaPolicy that
-    // binds (`system`, `hardware`, an explicit node list). Upstream has the same order
-    // within one function: ThreadPool::set clears boundThreadToNumaNode (thread.cpp:11)
-    // and assigns it further down (thread.cpp:37). It also leaked the buffer, since
-    // set() dropped the slice without freeing it.
+    // Assign the bound footprint AFTER set(), which empties it: assigned before, it is lost
+    // and leaked, and verifyThreadGraph aborts on a bound pool that records no node. Upstream
+    // clears and assigns in the same order (ThreadPool::set, thread.cpp).
     try thread_pool.boundNodesAssign(pool, allocator, if (do_bind) bound_nodes else null);
 
     clear(pool);

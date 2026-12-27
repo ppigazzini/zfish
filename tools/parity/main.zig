@@ -25,3 +25,4 @@ pub const tb_tables = @import("tb_tables.zig");
 pub const gate_runtime = @import("gate_runtime.zig");
 pub const gate_state = @import("gate_state.zig");
 pub const gate_malformed = @import("gate_malformed.zig");
+pub const gate_numa = @import("gate_numa.zig");

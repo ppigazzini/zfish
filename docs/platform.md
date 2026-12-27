@@ -18,10 +18,11 @@ For the zones and the module graph, see [architecture.md](architecture.md).
 | `thread_vote.zig` | the Lazy-SMP vote picking the best thread's move |
 | `memory.zig` | the aligned / huge-page allocator (uninitialized blocks; safe-mode 0xAA poison) |
 | `os_path.zig` | `toWtf8Alloc` — a path the OS handed us, in the WTF-8 the file APIs take |
-| `numa.zig` | the NUMA topology surface (config, node-index assignment — no CPU affinity is ever applied) |
-| `numa/config.zig` | `NumaConfig`: nodes, CPU sets, the system topology, `toString`, thread distribution |
+| `numa.zig` | the NUMA topology surface: the config, the node each thread is assigned to, the binding |
+| `numa/config.zig` | `NumaConfig`: nodes, CPU sets, `toString`, thread distribution |
 | `numa/policy.zig` | `parse` — the `NumaPolicy` string reader, over `str_to_size_t`'s rule |
-| `numa/online.zig` | `onlineCpus` — every CPU the system has, affinity ignored: what a `NumaPolicy` string may name |
+| `numa/system.zig` | `topology` — the host's nodes, cut into L3 bundles; `systemNodes`, the nodes alone; `singleNode` |
+| `numa/affinity.zig` | the calls that confine a thread to a CPU set and read the process's own |
 | `numa/replication.zig` | `NumaReplicationContext` / `NumaReplicatedBase`: the replica registry |
 | `tablebase.zig` | the Syzygy facade the engine's `tb_source` seam binds to |
 | `syzygy/tables.zig` | file discovery: scan `SyzygyPath`, count `.rtbw`/`.rtbz`, report cardinality |
@@ -154,41 +155,53 @@ once a `NumaPolicy` string installs a topology the mask no longer describes what
 runs on. It is what the engine reports as `Available processors`.
 
 `numa/config.zig` is the model it drives. `NumaConfig` is a list of nodes, each an ascending
-unique CPU set, plus a CPU→node index and the `custom_affinity` flag. `fromSystem` names the
-CPUs the process may run on, taking their indices from the affinity mask rather than counting
-them, so a process pinned to `4-7` is a node of {4,5,6,7}. `toString` renders a config back to
-the `NumaPolicy` syntax, collapsing consecutive runs. `distributeThreads` balances threads
-across nodes by fill ratio.
+unique CPU set, plus a CPU→node index and the `custom_affinity` flag. `toString` renders a
+config back to the `NumaPolicy` syntax, collapsing consecutive runs. `distributeThreads`
+balances threads across nodes by fill ratio.
 
 `numa/policy.zig` reads the user `NumaPolicy` syntax (`"0-3,8:4-7"`) into a config and forces
 binding. It follows upstream element for element: a malformed element is dropped rather than
 fatal, an index is read by `str_to_size_t`'s rule (leading whitespace skipped, a numeric
 prefix ending at whitespace accepted), a range span is bounded so a huge one cannot be walked,
 and a CPU claimed twice, or one the system does not have, rejects the whole string.
-`numa/online.zig` supplies that list with the process affinity ignored, as upstream does: a
+`systemNodes(.ignore)` supplies that list with the process affinity ignored, as upstream does: a
 process pinned to `0-3` may still name CPU 4, and none may name one that is not there.
 `suggestsBindingThreads` mirrors upstream: bind on user-set affinity; never for a single
 thread; otherwise bind when the thread count exceeds half the largest node **or** reaches
 four per not-small node (a node holding ≤60% of the largest is ignored as small) — **and only
 when there is more than one node**.
 
-**The one real limit: `fromSystem` does not read the host topology.** It enumerates every
-online CPU onto a single node, so `system`, `hardware`, and `auto` collapse to one node on
-**any** host — including a real multi-socket machine, where upstream (whose `from_system`
-reads `/sys/devices/system/node`) would report the true nodes and bind across them. Only an
-explicit `NumaPolicy` topology string (`0-23:24-47`) reaches the multi-node distribution
-math here. No thread is ever bound to a CPU: nothing in `src/` calls any of the three
-affinity-setting APIs (the Linux, pthread and Win32 spellings alike — only the *get* form
-appears, in `numa/config.zig`). "Binding" here means recording a node index and
-sizing the shared histories. The gaps are topology *discovery* and thread *binding*; the
-sizing wiring above is real.
+`numa/system.zig` reads the host. Linux names its nodes in `/sys/devices/system/node`, and each
+CPU's L3 in `cache/index3/shared_cpu_list`; Windows names them through
+`GetNumaProcessorNodeEx`, cut at processor groups because a thread is scheduled inside one.
+`topology` starts from those nodes and splits each into L3 domains, merged while they hold 32
+CPUs or fewer, which is upstream's `BundledL3Policy{32}`. A node with no CPU of ours takes no
+index. The options map to it so:
+
+| `NumaPolicy` | topology | binds |
+| --- | --- | --- |
+| `auto` (default) | `topology(.respect)` | when `suggestsBindingThreads` says so |
+| `system` | `topology(.respect)` | always |
+| `hardware` | `topology(.ignore)`: every CPU the host has, outside the process's mask too | always |
+| `none` | `singleNode`: CPUs `0..n-1` | never |
+| `0-7:8-15` | the string's own nodes | always |
+
+`numa/affinity.zig` makes the binding. `bindCurrentThread` is `sched_setaffinity` on Linux and
+`SetThreadGroupAffinity` on Windows; macOS has no such call, so a binding there succeeds and
+moves nothing. A refused binding ends the process, as upstream's does: the search would run on
+the wrong node and say nothing.
+
+Two limits are Windows' alone. L3 domains are not read there, so its nodes are the system's own,
+and a process confined through CPU sets rather than `SetProcessAffinityMask` is read as
+unconfined. No lane runs a host with two nodes: the readers are unit-tested against described
+hosts, and `parity-numa` drives real pools over nodes the policy string names.
 
 `numa/replication.zig` is the replica registry. `NumaReplicationContext` owns a
 `NumaConfig` and tracks `NumaReplicatedBase` hooks — a plain function pointer
 embedded in each replicated wrapper, no vtable. `setNumaConfig` swaps the config and
 notifies every tracked object to re-replicate. Nothing attaches to the registry yet: only
 its own unit tests do. `EngineObject` owns the live
-`NumaReplicationContext`: `constructMembers` builds one over `NumaConfig.fromSystem`, and the
+`NumaReplicationContext`: `constructMembers` builds one over `systemTopology(.respect)`, and the
 teardown `deinit`s and frees it. See [multithreading.md](multithreading.md).
 
 ## Tablebases

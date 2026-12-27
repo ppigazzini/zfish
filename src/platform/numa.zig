@@ -1,5 +1,5 @@
-//! Expose the NUMA topology surface: the configuration, and the node each thread is assigned
-//! to. No CPU affinity is ever applied, so an assignment sizes the histories and moves no thread.
+//! Expose the NUMA topology surface: the configuration, the node each thread is assigned to,
+//! and the binding that confines a thread to its node's CPUs.
 
 const std = @import("std");
 
@@ -9,7 +9,9 @@ pub const NumaConfig = @import("numa/config.zig").NumaConfig;
 pub const NumaReplicationContext = @import("numa/replication.zig").NumaReplicationContext;
 pub const NumaReplicatedBase = @import("numa/replication.zig").NumaReplicatedBase;
 const numa_policy = @import("numa/policy.zig");
-const onlineCpus = @import("numa/online.zig").onlineCpus;
+const system = @import("numa/system.zig");
+pub const systemTopology = system.topology;
+const affinity = @import("numa/affinity.zig");
 
 /// Say when the pool spreads its threads over the nodes. `auto` asks the topology.
 pub const BindPolicy = enum {
@@ -29,25 +31,18 @@ pub const BindPolicy = enum {
 /// Replace the context's topology when NumaPolicy changes. setNumaConfig also notifies the
 /// replicated objects (replication.zig:68) so they re-replicate onto the new node set.
 pub fn contextSetSystem(numa_context: *NumaReplicationContext) void {
-    const ctx = numa_context;
-    const cfg = NumaConfig.fromSystem(std.heap.c_allocator) catch return;
-    ctx.setNumaConfig(cfg);
+    numa_context.setNumaConfig(systemTopology(std.heap.c_allocator, .respect) catch return);
 }
 
-/// `hardware` aliases `system`: fromSystem enumerates every online CPU onto a single node
-/// rather than reading the host's real multi-node topology (upstream numa.h's from_system
-/// reads /sys/devices/system/node). On a single-socket host the two agree; on a multi-node
-/// host this reports one node where upstream reports several. The gap is topology
-/// DISCOVERY, not this wiring.
+/// Take the whole host, whatever this process was confined to: the way out of a mask the user
+/// did not mean.
 pub fn contextSetHardware(numa_context: *NumaReplicationContext) void {
-    contextSetSystem(numa_context);
+    numa_context.setNumaConfig(systemTopology(std.heap.c_allocator, .ignore) catch return);
 }
 
 pub fn contextSetNone(numa_context: *NumaReplicationContext) void {
-    const ctx = numa_context;
     // "none" means one node holding every processor: bind nothing, replicate from node 0.
-    const cfg = NumaConfig.fromSystem(std.heap.c_allocator) catch return;
-    ctx.setNumaConfig(cfg);
+    numa_context.setNumaConfig(system.singleNode(std.heap.c_allocator) catch return);
 }
 
 /// Ask the real NumaConfig model (numa/config.zig), which mirrors upstream numa.h:756,
@@ -70,6 +65,12 @@ pub fn distributeThreadsAmongNodes(numa_context: *const NumaReplicationContext, 
     defer std.heap.c_allocator.free(ns);
     @memcpy(out_nodes[0..requested], ns);
     return @max(cfg.nodes.items.len, 1);
+}
+
+/// Confine the calling thread to `node`'s CPUs. Answer false when the system refuses.
+pub fn bindCurrentThread(numa_context: *const NumaReplicationContext, node: usize) bool {
+    const nodes = numa_context.config.nodes.items;
+    return node < nodes.len and affinity.bindCurrentThread(nodes[node].items);
 }
 
 /// Report the node count from the real topology (upstream NumaConfig::num_numa_nodes).
@@ -102,15 +103,16 @@ pub fn contextCpusInNode(numa_context: *const NumaReplicationContext, node: usiz
 }
 
 /// Parse an explicit "NumaPolicy" topology ("0-3,8:4-7") and install it; return whether it
-/// parsed. Every CPU it names must be online here, whatever this process's affinity. On a bad string upstream's from_string returns nullopt and the caller REFUSES
-/// the option (engine.cpp:236-237), leaving the previous config in place, so return false
-/// rather than install a partial config that the pool would then bind from.
-/// fromString sets custom_affinity, which upstream honours by always binding (numa.h:768).
+/// parsed. Every CPU it names must be online here, whatever this process's affinity. On a bad
+/// string upstream's from_string returns nullopt and the caller REFUSES the option
+/// (engine.cpp:236-237), leaving the previous config in place, so return false rather than
+/// install a partial config that the pool would then bind from.
+/// The parser sets custom_affinity, which upstream honours by always binding (numa.h:768).
 pub fn setFromString(numa_context: *NumaReplicationContext, ptr: [*]const u8, len: usize) bool {
     const ctx = numa_context;
-    var system = onlineCpus(std.heap.c_allocator) catch return false;
-    defer system.deinit();
-    const cfg = numa_policy.parse(std.heap.c_allocator, ptr[0..len], &system) catch return false;
+    var online = system.systemNodes(std.heap.c_allocator, .ignore) catch return false;
+    defer online.deinit();
+    const cfg = numa_policy.parse(std.heap.c_allocator, ptr[0..len], &online) catch return false;
     ctx.setNumaConfig(cfg);
     return true;
 }

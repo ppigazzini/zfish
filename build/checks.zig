@@ -1,6 +1,6 @@
 //! Own the liveness and metamorphic gates -- the ones with no golden to diff.
 //!
-//! Ten checks that assert a PROPERTY rather than a fingerprint: the runtime does not hang
+//! Checks that assert a PROPERTY rather than a fingerprint: the runtime does not hang
 //! under go/stop storms, a reset restores state, Skill Level 0 stays legal, a truncated FEN
 //! still sets, an interrupted search still honours the protocol. They pass "-" where a golden
 //! gate passes a file, because there is nothing to photograph -- the harness decides pass/fail
@@ -93,6 +93,11 @@ pub const checks = [_]Check{
     // interrupted path only where the command arrives too late to do anything. Liveness +
     // legality, platform-agnostic, so it joins the portable aggregate.
     .{ .check = "async", .step = "parity-async", .desc = "Interrupted-search invariants: a stray `stop` answers nothing, `quit` inside a search exits clean, a ponder or infinite search holds its bestmove" },
+    // Build and search a pool over one to four NUMA nodes (numa; no golden -- the report's node
+    // counts are the policy's own). The runners have one node, so every other gate leaves the
+    // threads unbound and reads the first node's histories alone: three nodes crashed the
+    // engine with all of them green. On Linux it also reads each thread's CPU mask from /proc.
+    .{ .check = "numa", .step = "parity-numa", .desc = "A pool over one to four NUMA nodes searches, each thread confined to its own node" },
 };
 
 pub const Context = struct {

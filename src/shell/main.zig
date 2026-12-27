@@ -218,11 +218,9 @@ fn freeSideTt() void {
 fn sharedStateClearHistories(shared_state: *const anyopaque) void {
     engine_port.sharedHistoriesClear(engine_port.SharedState.fromPtr(shared_state).shared_histories);
 }
-/// Insert history: single-node never binds (do_bind always 0, numa_config unused) — insert
-/// directly into the SharedHistoriesMap reached via the typed shared_histories field.
-fn sharedStateInsertHistory(shared_state: *const anyopaque, numa_config: *const anyopaque, numa_index: usize, size: usize, do_bind: u8) error{OutOfMemory}!void {
-    _ = numa_config;
-    _ = do_bind;
+/// Insert one node's history bank. It is allocated here and touched by no one until the node's
+/// own workers fill their stripes of it, so its pages land on that node.
+fn sharedStateInsertHistory(shared_state: *const anyopaque, numa_index: usize, size: usize) error{OutOfMemory}!void {
     try engine_port.sharedHistoriesInsert(engine_port.SharedState.fromPtr(shared_state).shared_histories, numa_index, size);
 }
 /// Tear down the engine object. Free the states slot, join+free the threads + null the
@@ -261,39 +259,29 @@ fn workerDestroy(worker: ?*anyopaque) void {
     memory_port.alignedLargePagesFree(w);
 }
 
-/// Serve as the ThreadBuilder callback. Read the SharedState's five reference
-/// referents through the typed worker_layout.SharedState view (options/threads/tt/
-/// sharedHistories/network — the 40-byte bundle), mint the SearchManager, large-page-
-/// alloc + construct the Worker, and write the Worker through Thread.worker
-/// (the worker@8 layout contract). Assume a single-node host: numaIndex 0, idxInNuma == idx,
-/// totalNuma == ctx.total. Note a reference member's referent address equals the field
-/// VALUE, so pass the field values straight through.
-const WorkerBuildCtx = struct {
-    shared_state: ?*anyopaque,
-    total: usize,
-};
-fn workerBuild(ctx_ptr: ?*anyopaque, idx: usize, thread: *anyopaque) error{OutOfMemory}!void {
-    const ctx: *WorkerBuildCtx = @ptrCast(@alignCast(ctx_ptr.?));
-    const ss = engine_port.SharedState.fromPtr(ctx.shared_state.?);
+/// Build the Worker `spec` describes and write it through Thread.worker (the worker@8 layout
+/// contract). Run on the thread that will search with it: the block is first touched here.
+fn workerBuild(spec: *const runtime_hooks.WorkerSpec, thread: *worker_layout.Thread) error{OutOfMemory}!void {
+    const ss = engine_port.SharedState.fromPtr(spec.shared_state);
     // Report OOM instead of aborting: Pool.set carries a full errdefer unwind (destroy every
     // thread already built, free the vector) and reconfigure propagates the error, so the
     // engine can keep the previous thread count. Panicking here made that unwind unreachable.
     const manager: ?*worker_layout.SearchManager =
-        if (idx == 0) try makeSearchManager() else null;
+        if (spec.thread_idx == 0) try makeSearchManager() else null;
     const raw = memory_port.alignedLargePagesAlloc(worker_layout.worker_size) orelse
         return error.OutOfMemory;
-    const shared_history = engine_port.sharedHistoriesAt(ss.shared_histories, 0);
+    const shared_history = engine_port.sharedHistoriesAt(ss.shared_histories, spec.node);
     worker_construct.construct(raw, .{
         .shared_history = shared_history,
         .threads = ss.threads,
         .tt = ss.tt,
         .manager = manager,
-        .thread_idx = idx,
-        .numa_thread_idx = idx,
-        .numa_total = ctx.total,
-        .numa_access_token = 0,
+        .thread_idx = spec.thread_idx,
+        .numa_thread_idx = spec.idx_on_node,
+        .numa_total = spec.threads_on_node,
+        .numa_access_token = spec.node,
     });
-    worker_layout.Thread.fromPtr(thread).worker = @ptrCast(@alignCast(raw));
+    thread.worker = @ptrCast(@alignCast(raw));
 }
 
 pub fn engineInitBody(engine: *engine_object.EngineObject) void {

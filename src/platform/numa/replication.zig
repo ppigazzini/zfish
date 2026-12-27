@@ -86,7 +86,7 @@ fn countingOnChange(_: *NumaReplicatedBase) void {
 }
 
 test "attach/detach manage the registry; setNumaConfig notifies each tracked object" {
-    var ctx: NumaReplicationContext = .init(testing.allocator, try NumaConfig.fromSystem(testing.allocator));
+    var ctx: NumaReplicationContext = .init(testing.allocator, .empty(testing.allocator));
     defer ctx.deinit();
     try testing.expectEqual(@as(usize, 0), ctx.trackedCount());
 
@@ -99,7 +99,7 @@ test "attach/detach manage the registry; setNumaConfig notifies each tracked obj
 
     // fire on_config_changed for every tracked object via setNumaConfig.
     notify_count = 0;
-    ctx.setNumaConfig(try NumaConfig.fromSystem(testing.allocator));
+    ctx.setNumaConfig(.empty(testing.allocator));
     try testing.expectEqual(@as(usize, 2), notify_count);
 
     ctx.detach(&a);
@@ -107,7 +107,7 @@ test "attach/detach manage the registry; setNumaConfig notifies each tracked obj
 }
 
 test "moveAttached swaps an object in place keeping the registry size" {
-    var ctx: NumaReplicationContext = .init(testing.allocator, try NumaConfig.fromSystem(testing.allocator));
+    var ctx: NumaReplicationContext = .init(testing.allocator, .empty(testing.allocator));
     defer ctx.deinit();
     var old = NumaReplicatedBase{ .on_config_changed = countingOnChange };
     try ctx.attach(&old);

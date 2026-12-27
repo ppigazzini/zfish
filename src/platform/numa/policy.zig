@@ -32,58 +32,62 @@ pub fn parse(allocator: std.mem.Allocator, s: []const u8, system: *const NumaCon
     var node: usize = 0;
     var node_it = std.mem.splitScalar(u8, s, ':');
     while (node_it.next()) |node_str| {
-        if (try addShortenedIndices(&cfg, node, node_str, system)) node += 1;
+        var any = false;
+        var indices: Indices = .init(node_str);
+        while (indices.next()) |cpu| {
+            if (!system.isCpuAssigned(cpu) or !try cfg.addCpuToNode(node, cpu)) return error.BadNuma;
+            any = true;
+        }
+        if (any) node += 1;
     }
     if (node == 0) return error.BadNuma; // parsed no node at all
     cfg.custom_affinity = true;
     return cfg;
 }
 
-/// Add every CPU index a node string names, and report whether it named any (which is
-/// what advances the node index). Port `indices_from_shortened_string`: walk the comma
-/// list, read each element as one index or a `lo-hi` range, and DROP any element that
-/// does not parse instead of failing the string. Refuse a CPU `system` does not hold;
-/// null accepts any, which is how the system's own list is read (online.zig).
-pub fn addShortenedIndices(cfg: *NumaConfig, node: usize, node_str: []const u8, system: ?*const NumaConfig) error{ OutOfMemory, BadNuma }!bool {
-    // Bound one range element, as upstream does verbatim ("prevent oom"). Without it
-    // `NumaPolicy 0-99999999999` walks 1e11 indices and the engine never answers.
+/// Walk the indices a comma list names. Port `indices_from_shortened_string`: read each element
+/// as one index or a `lo-hi` range, and DROP any element that does not parse instead of failing
+/// the string. The kernel writes its CPU and node lists the same way (system.zig).
+pub const Indices = struct {
+    elements: std.mem.SplitIterator(u8, .scalar),
+    index: usize = 0,
+    left: usize = 0,
+
+    /// Bound one range element, as upstream does verbatim ("prevent oom"). Without it
+    /// `NumaPolicy 0-99999999999` walks 1e11 indices and the engine never answers.
     const max_indices: usize = 1 << 20;
 
-    var any = false;
-    var element_it = std.mem.splitScalar(u8, node_str, ',');
-    while (element_it.next()) |element| {
-        if (element.len == 0) continue;
+    pub fn init(list: []const u8) Indices {
+        return .{ .elements = std.mem.splitScalar(u8, list, ',') };
+    }
 
+    pub fn next(self: *Indices) ?usize {
+        while (self.left == 0) self.open(self.elements.next() orelse return null);
+        defer {
+            self.index +%= 1; // a range may end at the last index there is
+            self.left -= 1;
+        }
+        return self.index;
+    }
+
+    /// Point at the indices ELEMENT names, or leave none.
+    fn open(self: *Indices, element: []const u8) void {
         // Split on '-' the way upstream does: exactly one part is a lone index, exactly
         // two a range, and anything else ("1-2-3") is dropped.
         var part_it = std.mem.splitScalar(u8, element, '-');
         const first = part_it.next().?;
-        const second = part_it.next();
-        if (part_it.next() != null) continue; // three or more parts
+        const last = part_it.next() orelse first;
+        if (part_it.next() != null) return;
 
-        var lo: usize = undefined;
-        var hi: usize = undefined;
-        if (second) |last_part| {
-            lo = strToSizeT(first) orelse continue;
-            hi = strToSizeT(last_part) orelse continue;
-            // Compare with wrapping subtraction, as the C unsigned expression does: a
-            // reversed range wraps past max_indices and is dropped, not an error.
-            if (hi -% lo >= max_indices) continue;
-        } else {
-            lo = strToSizeT(first) orelse continue;
-            hi = lo;
-        }
-
-        var cpu = lo;
-        while (cpu <= hi) : (cpu += 1) {
-            if (system) |sys| if (!sys.isCpuAssigned(cpu)) return error.BadNuma;
-            if (!try cfg.addCpuToNode(node, cpu)) return error.BadNuma;
-            any = true;
-            if (cpu == std.math.maxInt(usize)) break; // do not wrap the loop counter
-        }
+        const lo = strToSizeT(first) orelse return;
+        const hi = strToSizeT(last) orelse return;
+        // Compare with wrapping subtraction, as the C unsigned expression does: a
+        // reversed range wraps past max_indices and is dropped, not an error.
+        if (hi -% lo >= max_indices) return;
+        self.index = lo;
+        self.left = hi - lo + 1;
     }
-    return any;
-}
+};
 
 // ---- tests ------------------------------------------------------------------
 

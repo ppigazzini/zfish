@@ -18,6 +18,7 @@ const std = @import("std");
 const SearchThread = @import("search_thread").SearchThread;
 const worker_layout = @import("worker_layout");
 const runtime_hooks = @import("runtime_hooks");
+const numa = @import("numa");
 const ThreadPool = worker_layout.ThreadPool;
 
 /// Treat the 64-byte pool footprint as a worker_layout.ThreadPool: the writer here
@@ -27,13 +28,27 @@ inline fn poolOf(slot: [*]u8) *ThreadPool {
     return ThreadPool.fromPtr(@ptrCast(slot));
 }
 
+const BuildError = error{ OutOfMemory, ThreadBindFailed };
+
 /// Per-thread construction hook: given the thread index and the freshly spawned
-/// SearchThread (idle loop running, no Worker yet), build + attach the Worker.
-/// Bind this in Layer 4 to the large-page Worker alloc + construct.
+/// SearchThread (idle loop running, no Worker yet), build + attach the Worker. It runs ON that
+/// thread, so what it touches first lands on the thread's own NUMA node.
 pub const ThreadBuilder = struct {
-    ctx: ?*anyopaque = null,
-    // Pass thread opaque so the worker-builder can write worker@8 directly.
-    build: *const fn (ctx: ?*anyopaque, idx: usize, thread: *anyopaque) error{OutOfMemory}!void,
+    ctx: *const anyopaque,
+    build: *const fn (ctx: *const anyopaque, idx: usize, thread: *SearchThread) BuildError!void,
+};
+
+/// Carry one build to the thread that runs it, and its outcome back.
+const BuildJob = struct {
+    builder: ThreadBuilder,
+    idx: usize,
+    thread: *SearchThread,
+    result: BuildError!void = {},
+
+    fn run(raw: ?*anyopaque) void {
+        const job: *BuildJob = @ptrCast(@alignCast(raw.?));
+        job.result = job.builder.build(job.builder.ctx, job.idx, job.thread);
+    }
 };
 
 /// Represent the thread pool; `slot` points at the 64-byte ThreadPool footprint
@@ -55,9 +70,8 @@ pub const Pool = struct {
         // Clear stop / increaseDepth at start (no search in flight).
         tp.stop = 0;
         tp.increase_depth = 0;
-        // Empty boundThreadToNumaNode here (no NUMA binding on the single-node path); the
-        // multi-node reconfigure path assigns it via boundNodesAssign before building
-        // threads, so clear it here first.
+        // Empty boundThreadToNumaNode here. A bound pool assigns it through boundNodesAssign
+        // once its threads are built.
         tp.bound = &.{};
 
         if (count == 0) {
@@ -82,7 +96,11 @@ pub const Pool = struct {
             errdefer self.allocator.destroy(thread);
             thread.* = .{};
             try thread.spawn(self.allocator, idx);
-            try builder.build(builder.ctx, idx, @ptrCast(thread)); // attach the Worker (writes worker@8)
+            errdefer thread.deinit(self.allocator);
+            var job: BuildJob = .{ .builder = builder, .idx = idx, .thread = thread };
+            thread.startJob(BuildJob.run, &job);
+            thread.waitForSearchFinished();
+            try job.result;
             slotptr.* = @ptrCast(thread);
             built += 1;
         }
@@ -132,27 +150,51 @@ pub const Pool = struct {
 
 // ---- Entry points (called by the reconfigure + teardown) -------
 
-// Build the worker: resolve the SharedState members + numa params for
-// thread `idx`, large-page-alloc + construct the Worker, mint the SearchManager,
-// and write the Worker at thread+8 (worker@8). Single-node host.
+/// Name the topology a pool binds under, and the node of each of its threads.
+pub const Binding = struct {
+    context: *const numa.NumaReplicationContext,
+    nodes: []const usize,
+};
 
-const WorkerBuildCtx = struct {
-    shared_state: ?*anyopaque,
-    total: usize,
+const WorkerBuild = struct {
+    shared_state: *anyopaque,
+    count: usize,
+    binding: ?Binding,
+
+    /// Bind the calling thread, then build its Worker. The order is the point: the Worker's
+    /// pages land where the thread runs when it first writes them.
+    fn run(raw: *const anyopaque, idx: usize, thread: *SearchThread) BuildError!void {
+        const self: *const WorkerBuild = @ptrCast(@alignCast(raw));
+        var spec: runtime_hooks.WorkerSpec = .{
+            .shared_state = self.shared_state,
+            .thread_idx = idx,
+            .node = 0,
+            .idx_on_node = idx,
+            .threads_on_node = self.count,
+        };
+        if (self.binding) |binding| {
+            const node = binding.nodes[idx];
+            if (!numa.bindCurrentThread(binding.context, node)) return error.ThreadBindFailed;
+            spec.node = node;
+            spec.idx_on_node = std.mem.countScalar(usize, binding.nodes[0..idx], node);
+            spec.threads_on_node = std.mem.countScalar(usize, binding.nodes, node);
+        }
+        try runtime_hooks.worker_build(&spec, @ptrCast(thread));
+    }
 };
 
 /// Build `count` threads (idle loops + Workers) into the Engine's embedded
-/// ThreadPool footprint `pool`.
+/// ThreadPool footprint `pool`, each on the node `binding` gives it.
 pub fn set(
     pool: *worker_layout.ThreadPool,
     shared_state: *anyopaque,
     count: usize,
+    binding: ?Binding,
 ) !void {
-    var bctx = WorkerBuildCtx{ .shared_state = shared_state, .total = count };
+    const build: WorkerBuild = .{ .shared_state = shared_state, .count = count, .binding = binding };
     var p: Pool = .init(std.heap.c_allocator, @ptrCast(pool));
-    // Propagate the OOM / thread-spawn error to the engine's resize boundary
-    // instead of panicking here (the caller reconfigure -> resizeThreads is now !void).
-    try p.set(count, .{ .ctx = &bctx, .build = runtime_hooks.worker_build });
+    // Propagate the failure to the engine's resize boundary instead of panicking here.
+    try p.set(count, .{ .ctx = &build, .build = WorkerBuild.run });
 }
 
 /// Join + free every thread and null the footprint slice. Serve the
@@ -194,30 +236,30 @@ pub fn boundNodesAssign(pool: *worker_layout.ThreadPool, allocator: std.mem.Allo
 
 const testing = std.testing;
 
-/// Mock builder: count Worker attachments, leave worker null (no graph here).
+/// Mock builder: count Worker attachments, leave worker null (no graph here). Hold the caller
+/// to its contract too: the build runs on the pool's thread, not on the one that asked for it.
 const MockBuild = struct {
-    attached: std.atomic.Value(u32) = std.atomic.Value(u32).init(0),
-    fn build(ctx: ?*anyopaque, idx: usize, thread_ptr: *anyopaque) error{OutOfMemory}!void {
-        _ = idx;
-        const self: *MockBuild = @ptrCast(@alignCast(ctx.?));
-        _ = self.attached.fetchAdd(1, .monotonic);
-        const thread: *SearchThread = @ptrCast(@alignCast(thread_ptr));
-        // Leave thread.worker null (a real builder sets it); confirm the idle loop ran.
-        thread.startJob(noopJob, null);
-        thread.waitForSearchFinished();
+    attached: *std.atomic.Value(u32),
+    caller: std.Thread.Id,
+    fail_at: usize = std.math.maxInt(usize),
+
+    fn build(raw: *const anyopaque, idx: usize, _: *SearchThread) BuildError!void {
+        const self: *const MockBuild = @ptrCast(@alignCast(raw));
+        if (idx == self.fail_at) return error.ThreadBindFailed;
+        if (std.Thread.getCurrentId() != self.caller) _ = self.attached.fetchAdd(1, .monotonic);
     }
-    fn noopJob(_: ?*anyopaque) void {}
 };
 
 test "Pool lays the ThreadPool footprint and reads back the thread vector" {
     var footprint: [64]u8 align(8) = @splat(0); // zeroed = default-constructed pool
-    var mb = MockBuild{};
+    var attached: std.atomic.Value(u32) = .init(0);
+    const mb: MockBuild = .{ .attached = &attached, .caller = std.Thread.getCurrentId() };
     var pool: Pool = .init(testing.allocator, &footprint);
     defer pool.clear();
 
     try pool.set(4, .{ .ctx = &mb, .build = MockBuild.build });
 
-    try testing.expectEqual(@as(u32, 4), mb.attached.load(.monotonic));
+    try testing.expectEqual(@as(u32, 4), attached.load(.monotonic));
     const tp = poolOf(&footprint);
     // Confirm stop / increaseDepth cleared.
     try testing.expectEqual(@as(u8, 0), tp.stop);
@@ -238,9 +280,8 @@ test "Pool lays the ThreadPool footprint and reads back the thread vector" {
 }
 
 test "boundNodesAssign lays/reads/reassigns/clears the bound slice (leak-checked)" {
-    // Use a standalone footprint -- no threads needed, just the bound slice contract that the
-    // multi-node reconfigure path drives (and that single-node runs never populate, so
-    // this is its ONLY gate). testing.allocator flags any missed free.
+    // Use a standalone footprint -- no threads needed, just the bound slice contract that
+    // reconfigure drives for a bound pool. testing.allocator flags any missed free.
     var footprint: [worker_layout.thread_pool_size]u8 align(8) = @splat(0);
     const tp = poolOf(&footprint);
     tp.* = .{};
@@ -258,7 +299,7 @@ test "boundNodesAssign lays/reads/reassigns/clears the bound slice (leak-checked
     try testing.expectEqual(@as(usize, 3), tp.boundAt(0));
     try testing.expectEqual(@as(usize, 3), tp.boundAt(1));
 
-    // Assign empty (null) to free and clear to len 0 -- the single-node do_bind==false case.
+    // Assign empty (null) to free and clear to len 0 -- the unbound case.
     try boundNodesAssign(tp, testing.allocator, null);
     try testing.expectEqual(@as(usize, 0), tp.boundCount());
 
@@ -286,7 +327,8 @@ test "boundNodesAssign unwinds leak-free on allocation failure" {
 
 test "Pool set(0) clears the vector; resize re-lays it" {
     var footprint: [64]u8 align(8) = @splat(0);
-    var mb = MockBuild{};
+    var attached: std.atomic.Value(u32) = .init(0);
+    const mb: MockBuild = .{ .attached = &attached, .caller = std.Thread.getCurrentId() };
     var pool: Pool = .init(testing.allocator, &footprint);
     defer pool.clear();
 
@@ -297,4 +339,16 @@ test "Pool set(0) clears the vector; resize re-lays it" {
     try pool.set(0, .{ .ctx = &mb, .build = MockBuild.build });
     try testing.expectEqual(@as(usize, 0), pool.numThreads());
     try testing.expectEqual(@as(usize, 0), poolOf(&footprint).threads.len);
+}
+
+test "Pool.set joins every thread it started when one build fails" {
+    var footprint: [64]u8 align(8) = @splat(0);
+    var attached: std.atomic.Value(u32) = .init(0);
+    const mb: MockBuild = .{ .attached = &attached, .caller = std.Thread.getCurrentId(), .fail_at = 2 };
+    var pool: Pool = .init(testing.allocator, &footprint);
+
+    // testing.allocator flags the runtime of any thread left behind.
+    try testing.expectError(error.ThreadBindFailed, pool.set(4, .{ .ctx = &mb, .build = MockBuild.build }));
+    try testing.expectEqual(@as(u32, 2), attached.load(.monotonic));
+    try testing.expectEqual(@as(usize, 0), pool.numThreads());
 }

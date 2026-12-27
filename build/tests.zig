@@ -398,6 +398,7 @@ pub fn register(ctx: Context) void {
     thread_pool_test.root_module.addImport("search_thread", mods.get("search_thread").?);
     thread_pool_test.root_module.addImport("worker_layout", mods.get("worker_layout").?);
     thread_pool_test.root_module.addImport("runtime_hooks", mods.get("runtime_hooks").?);
+    thread_pool_test.root_module.addImport("numa", mods.get("numa").?);
     addTestRun(b, test_step, thread_pool_test, cov_dir, cov_idx);
 }
 

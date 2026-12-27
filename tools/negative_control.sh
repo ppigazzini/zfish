@@ -111,6 +111,10 @@ ROWS=(
     # A refused option. Bind from the option text again, which keeps the value that was refused:
     # the reply still says the previous config is kept, and only the next pool shows otherwise.
     "parity-reset|src/shell/engine/session.zig|        engine_ptr.bind_policy,\n    ) catch|        .fromOption(option_port.strByName(\"NumaPolicy\")),\n    ) catch|a refused NumaPolicy binds the next pool"
+    # The NUMA pool. The report is written from the plan, so it reads the same with no thread
+    # bound; and a stripe index counted over the pool instead of the node leaves its bank.
+    "parity-numa|src/platform/thread_pool.zig|            if (!numa.bindCurrentThread(binding.context, node)) return error.ThreadBindFailed;\n||a bound pool pins no thread"
+    "parity-numa|src/platform/thread_pool.zig|            spec.idx_on_node = std.mem.countScalar(usize, binding.nodes[0..idx], node);\n||a worker counts its place over the pool, not its node"
     # The two edge rules of arch-report, on the table rather than on an import line: a
     # declared edge changes no byte of the binary, so no value gate can see either.
     "arch-report|build/modules.zig|    .{ .from = \"thread\", .imp = \"state_list\",|    .{ .from = \"thread\", .imp = \"option\", .to = \"option\" },\n    .{ .from = \"thread\", .imp = \"state_list\",|a platform module may import a shell one"

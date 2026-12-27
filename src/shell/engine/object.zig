@@ -31,7 +31,7 @@ const numa = @import("numa");
 // nodes there are.
 fn memberNumaContextNew() ?*numa.NumaReplicationContext {
     const ctx = std.heap.c_allocator.create(numa.NumaReplicationContext) catch return null;
-    const cfg = numa.NumaConfig.fromSystem(std.heap.c_allocator) catch {
+    const cfg = numa.systemTopology(std.heap.c_allocator, .respect) catch {
         std.heap.c_allocator.destroy(ctx);
         return null;
     };

@@ -431,6 +431,8 @@ pub fn resizeThreadsEngine(engine_ptr: *engine_object.EngineObject) void {
 fn reportThreadPoolFailure(err: anyerror) noreturn {
     if (err == error.ThreadSpawnFailed) {
         std.debug.print("Failed to create search thread\n", .{});
+    } else if (err == error.ThreadBindFailed) {
+        std.debug.print("Failed to bind a search thread to its NUMA node\n", .{});
     } else {
         std.debug.print("Failed to allocate the thread pool: {s}\n", .{@errorName(err)});
     }

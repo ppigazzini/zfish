@@ -218,7 +218,7 @@ never a byte offset.
 
 | Member | Note |
 | --- | --- |
-| `numa_context` | a `*NumaReplicationContext` (config + replica registry), built over `NumaConfig.fromSystem` and freed in the teardown |
+| `numa_context` | a `*NumaReplicationContext` (config + replica registry), built over `numa.systemTopology(.respect)` and freed in the teardown |
 | `states` | the fallback root `StateList` |
 | `threads` | the `ThreadPool` |
 | `binary_directory` | owned `[]u8`; the net load resolves against it |

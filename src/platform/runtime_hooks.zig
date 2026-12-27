@@ -20,14 +20,23 @@
 const worker_layout = @import("worker_layout");
 const position_types = @import("position_types");
 
+/// Say which Worker `worker_build` makes: its place in the pool, and on its NUMA node.
+pub const WorkerSpec = struct {
+    shared_state: *anyopaque,
+    thread_idx: usize,
+    node: usize,
+    idx_on_node: usize,
+    threads_on_node: usize,
+};
+
 fn hookPanic(comptime name: []const u8) noreturn {
     @panic(name ++ ": runtime hook not registered (installRuntimeHooks not run?)");
 }
 
 /// failure: loud — hookPanic naming the hook. These 11 are LIFECYCLE (worker build/destroy/clear, setup-state handoff): structurally safe, since they cannot become per-query without the design changing shape.
-pub var worker_build: *const fn (ctx: ?*anyopaque, idx: usize, thread: *anyopaque) error{OutOfMemory}!void =
+pub var worker_build: *const fn (spec: *const WorkerSpec, thread: *worker_layout.Thread) error{OutOfMemory}!void =
     struct {
-        fn stub(_: ?*anyopaque, _: usize, _: *anyopaque) error{OutOfMemory}!void {
+        fn stub(_: *const WorkerSpec, _: *worker_layout.Thread) error{OutOfMemory}!void {
             hookPanic("worker_build");
         }
     }.stub;
@@ -92,9 +101,9 @@ pub var shared_state_clear_histories: *const fn (shared_state: *const anyopaque)
 // engine's single reconfigure handling boundary (resizeThreadsEngine) instead of
 // panicking deep in the hook.
 /// failure: loud — hookPanic naming the hook. These 11 are LIFECYCLE (worker build/destroy/clear, setup-state handoff): structurally safe, since they cannot become per-query without the design changing shape.
-pub var shared_state_insert_history: *const fn (shared_state: *const anyopaque, numa_config: *const anyopaque, numa_index: usize, size: usize, do_bind: u8) error{OutOfMemory}!void =
+pub var shared_state_insert_history: *const fn (shared_state: *const anyopaque, numa_index: usize, size: usize) error{OutOfMemory}!void =
     struct {
-        fn stub(_: *const anyopaque, _: *const anyopaque, _: usize, _: usize, _: u8) error{OutOfMemory}!void {
+        fn stub(_: *const anyopaque, _: usize, _: usize) error{OutOfMemory}!void {
             hookPanic("shared_state_insert_history");
         }
     }.stub;
