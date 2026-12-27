@@ -243,8 +243,8 @@ pub fn extractPonderFromTt(pv: *RootPVMoves, table: [*]tt.TtCluster, cluster_cou
         const probe = tt.probeTable(table, cluster_count, key, generation, q_depth_none);
         const ttm = probe.data.move16;
         // Test the stored move itself rather than search the legal list for it (upstream
-        // 400c23f97), so a hit with no move costs nothing.
-        if (probe.found != 0 and ttm != 0 and legal(pos_ptr, ttm)) {
+        // 400c23f97), so a hit with no move costs nothing. A miss answers with no move.
+        if (ttm != 0 and legal(pos_ptr, ttm)) {
             pv.pushBack(ttm);
         }
     }
