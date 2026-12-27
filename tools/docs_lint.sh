@@ -235,8 +235,8 @@ fi
 foreign='^(_mm|_tzcnt|_adds|_subs|__builtin)|^(firstTrue|lastTrue|countTrues|ReleaseSmall|ReleaseFast|ReleaseSafe|async_limit)$|_ci$'
 unknown=0
 while IFS= read -r tok; do
-    printf '%s' "$tok" | grep -qE '_|[a-z][A-Z]' || continue      # identifier-shaped only
-    printf '%s' "$tok" | grep -qE "$foreign" && continue          # foreign namespace
+    grep -qE '_|[a-z][A-Z]' <<< "$tok" || continue      # identifier-shaped only
+    grep -qE "$foreign" <<< "$tok" && continue          # foreign namespace
     # Exclude this file: its own comments name the examples, and a gate that finds its own
     # documentation passes on the very claim it exists to catch (verified: `makeManager` was
     # a live dead symbol and the first cut of this check reported clean because of it).
