@@ -116,11 +116,6 @@ pub fn iterativeDeepening(wl: *worker_layout.WorkerLayout) u8 {
         stack[7].pv = &pv;
     }
 
-    if (main_thread) {
-        const fv: i32 = if (id.best_previous_score == q_value_inf) 0 else id.best_previous_score;
-        id.iter_value.?.* = @splat(fv);
-    }
-
     var multi_pv: usize = id.multipv_option;
     if (id.skill_enabled != 0 and multi_pv < 4) multi_pv = 4;
     if (multi_pv > id.root_moves_count) multi_pv = id.root_moves_count;

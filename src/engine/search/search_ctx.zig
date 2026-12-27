@@ -107,7 +107,6 @@ pub const ZfishIdState = struct {
     tm_start_time: i64,
     limits_depth: i32,
     limits_mate: i32,
-    best_previous_score: i32,
     best_previous_average_score: i32,
     skill_level: f64,
     is_main: u8,

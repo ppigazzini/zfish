@@ -39,6 +39,7 @@ pub fn buildNodestime(gpa: std.mem.Allocator, io: Io, bin: []const u8) ![]u8 {
     // black on the wrong budget -- the deepest search here is the one with 60s on the
     // clock it must NOT be reading.
     const blk = "position fen rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1";
+    const rook_odds = "position fen 1nbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQk - 0 1";
     const rows = [_]NodestimeRow{
         .{ .label = "sudden-death ", .cmds = sp ++ "\ngo wtime 10000 btime 10000" },
         .{ .label = "movestogo    ", .cmds = sp ++ "\ngo wtime 10000 btime 10000 movestogo 30" },
@@ -58,6 +59,13 @@ pub fn buildNodestime(gpa: std.mem.Allocator, io: Io, bin: []const u8) ![]u8 {
         // A node limit below the count the last search left before its next look at the limits:
         // each search looks at its first node, so this one ends there.
         .{ .label = "nodes-after  ", .pre = sp ++ "\ngo depth 6", .cmds = sp ++ "\ngo nodes 3" },
+        // The score a lost game ended on seeds the next search's falling-eval trend, so this
+        // search stops where that seed says. A thinner clock is what shows it.
+        .{
+            .label = "prev-score   ",
+            .pre = "setoption name nodestime value 1\n" ++ rook_odds ++ " moves f2f4 d7d5\ngo wtime 4000 btime 4000",
+            .cmds = rook_odds ++ " moves g2g4 d7d5\ngo wtime 4000 btime 4000",
+        },
         // One legal move. Its half-second cap is in milliseconds and has to be scaled into
         // nodes like the clock it caps; unscaled it capped the search at 500 nodes.
         .{ .label = "single-move  ", .cmds = "position fen 7k/8/8/8/8/r7/1N6/K7 w - - 0 1\ngo wtime 120000 btime 120000" },

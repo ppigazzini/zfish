@@ -183,7 +183,6 @@ pub const SearchManager = struct {
     ponder: u8 = 0, // atomic_bool
     iter_value: [4]i32 = .{ 0, 0, 0, 0 },
     previous_time_reduction: f64 = 0,
-    best_previous_score: i32 = 0,
     best_previous_average_score: i32 = 0,
     stop_on_ponderhit: u8 = 0, // bool
     id: usize = 0,
@@ -193,7 +192,7 @@ pub const SearchManager = struct {
         self.best_previous_average_score = 32001; // VALUE_INFINITE
         self.previous_time_reduction = 0.85;
 
-        self.best_previous_score = 32001;
+        self.iter_value = @splat(0);
         self.original_time_adjust = -1;
         self.tm.available_nodes = -1;
         self.tm.previous_movestogo = 0;

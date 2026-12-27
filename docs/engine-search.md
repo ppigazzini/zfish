@@ -613,7 +613,8 @@ under a clock computes
 whether to start another iteration, from the falling-eval trend, the depth since the
 best move last changed, the summed cross-thread `best_move_changes`, and the best
 move's node effort share. Under MultiPV both the trend and the share read the FIRST line:
-the falling eval compares `root_moves[0].score`, not the last line's search result, and the
+the falling eval compares `root_moves[0].score`, not the last line's search result, against
+`SearchManager.iter_value`, which the last search fills with the score it ended on, and the
 effort share divides by the nodes searched when that line finished (upstream afc3e378c);
 over budget it either sets `stop` or, when pondering, arms
 `stop_on_ponderhit`. Otherwise it sets `threads.increase_depth`, which the next

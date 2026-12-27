@@ -87,7 +87,9 @@ pub fn ssShouldBusywait(wl: *const worker_layout.WorkerLayout) u8 {
 pub fn ssSetPrevScores(wl: *const worker_layout.WorkerLayout, best: *const worker_layout.WorkerLayout) void {
     const rmv = workerRootMove0(best);
     const sm = workerManager(wl).?;
-    sm.best_previous_score = rmv.score;
+    // Seed the next search's falling-eval trend. A mated or stalemated root returns before
+    // this, so it leaves the last search's scores in place.
+    sm.iter_value = @splat(rmv.score);
     sm.best_previous_average_score = rmv.average_score;
 }
 
@@ -219,7 +221,6 @@ pub fn searchIdState(wl: *worker_layout.WorkerLayout, out: *ZfishIdState) void {
         out.tm_maximum = smgr.tm.maximum_time;
         out.tm_start_time = smgr.tm.start_time;
         out.tm_use_nodes_time = smgr.tm.use_nodes_time;
-        out.best_previous_score = smgr.best_previous_score;
         out.best_previous_average_score = smgr.best_previous_average_score;
     } else {
         // Leave time management null for a helper: it has no SearchManager and bails at
@@ -232,7 +233,6 @@ pub fn searchIdState(wl: *worker_layout.WorkerLayout, out: *ZfishIdState) void {
         out.tm_maximum = 0;
         out.tm_start_time = 0;
         out.tm_use_nodes_time = 0;
-        out.best_previous_score = 0;
         out.best_previous_average_score = 0;
     }
 }
