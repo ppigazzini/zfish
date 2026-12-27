@@ -16,7 +16,7 @@ for the same position.
 | `network.zig` | the `Network` handle, the `load`/`save`/`verify` entry points and the directory search; re-exports the inference surface |
 | `network_parse.zig` | the READER: the file header, the layer-stack table, the feature transformer, the layer stacks — everything that walks an untrusted `.nnue` into the live weights. Split from `network.zig` on the 500-line lint along the seam that file already had, so what remains there is the option-facing face |
 | `nnue_parse.zig` | the `.nnue` byte format: the little-endian sections that write each blob region at the offset `nnue_dimensions.zig` owns, `weightIndexScrambled` |
-| `nnue_weight_storage.zig` | the weight arenas (`ftStorage`, `layerStorage`), the loaded net's layer-stack table (`LayerStackTable`) and the loaded net's name (`nnCurrent`) |
+| `nnue_weight_storage.zig` | the weight arenas (`ftStorage`, `layerStorage`), the copy each NUMA node reads (`Weights`, `onNode`), the loaded net's layer-stack table (`LayerStackTable`) and the loaded net's name (`nnCurrent`) |
 | `nnue_hash.zig` | the structure hash the net file's header is checked against: the feature-transformer, architecture and network hash values |
 | **feature transformer** | |
 | `nnue_feature.zig` | the FullThreats feature set and K32H3 indexing: `halfMakeIndex`, `halfBlock`, `threatIndex`, the changed/active index lists (including the both-perspectives producer), and the refresh predicates; re-exports the PP_3Wide surface |
@@ -88,7 +88,7 @@ an unconditional one-byte stub (`network.zig`) that always fails to parse, so th
 net must be found on disk. Because the whole search depends on it,
 its absence is reported where it is required rather than left to surface as a
 crash: `src/shell/engine/nnue.zig` (`requireNetworkLoaded`) checks
-`network.ftPtr()` at startup, prints the file sought and every directory searched to
+`network.loaded()` at startup, prints the file sought and every directory searched to
 stderr — not through the UCI sink, which a quiet bench run suppresses — and exits
 non-zero. For fetching the net and running the gates, see
 [CONTRIBUTING](../CONTRIBUTING.md).
@@ -125,12 +125,14 @@ split below). Nothing inverts it: upstream's writer went in 5266764b1, and `expo
 writes the embedded net's bytes, which a build like this one, embedding none, does not have.
 
 The parse is the *sole* source of weights: it writes straight into the arenas owned
-by `nnue_weight_storage.zig`, and inference reads from that same memory. Those
+by `nnue_weight_storage.zig`. Inference reads the `Weights` its worker holds: those same
+arenas, or its node's copy of them when the pool spans NUMA nodes
+([multithreading.md](multithreading.md#numa)). Those
 arenas come from `page_alloc.alloc` (`src/engine/state/page_alloc.zig`) — the
 injected large-block seam the platform backs with huge pages, and which falls back
 to a page-backed allocator in a headless build; see [platform.md](platform.md). `nnue_weight_storage.zig` sits below
 both `network.zig` and `nnue_inference.zig` so the I/O half and the compute half
-share an owner without importing each other. There are exactly two arenas: the
+share an owner without importing each other. Each copy is exactly two arenas: the
 feature-transformer blob, and ONE contiguous block with room for every stack a net may
 store (`nnue_dimensions.layer_stacks`), each stack's fc_0/fc_1/fc_2 biases+weights at
 comptime offsets — mirroring upstream's in-line `NetworkArchitecture

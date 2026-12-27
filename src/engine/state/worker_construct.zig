@@ -22,9 +22,6 @@ const network_port = @import("network");
 
 const off = worker_layout.worker_off;
 
-// Use the FT pointer (network.zig-owned inference storage) to let the full
-// constructor fill the histories exactly as the worker-clear reset.
-
 /// Collect the inputs the Worker constructor receives, unpacked from the SharedState
 /// plus the thread parameters. Point each reference member at the exact referent it
 /// must bind to (the SharedState members), as a typed pointer: the referent types are
@@ -37,7 +34,7 @@ pub const WorkerCtorInputs = struct {
     thread_idx: usize,
     numa_thread_idx: usize,
     numa_total: usize,
-    numa_access_token: usize,
+    network: network_port.Weights, // the worker's node's copy of the net
 };
 
 /// Write the constructor-set members into a (zeroed) Worker buffer. The caller
@@ -49,8 +46,8 @@ pub fn writeConstructorFields(worker: [*]u8, in: WorkerCtorInputs) void {
     // Bind the sharedHistories reference: now a typed field of the embedded WorkerHistories.
     wl.histories.shared_history = in.shared_history;
     // Bind the live SharedState reference members (threads + tt) + the moved-in manager.
-    // Drop options/network — vestigial pass-through (never read -- the search reads the
-    // global OptionsModel / FT storage).
+    // Drop options — vestigial pass-through (never read -- the search reads the global
+    // OptionsModel).
     wl.threads = in.threads;
     wl.tt = in.tt;
     wl.manager = in.manager;
@@ -58,7 +55,7 @@ pub fn writeConstructorFields(worker: [*]u8, in: WorkerCtorInputs) void {
     wl.thread_idx = in.thread_idx;
     wl.numa_thread_idx = in.numa_thread_idx;
     wl.numa_total = in.numa_total;
-    wl.numa_access_token = in.numa_access_token;
+    wl.network = in.network;
 
     // Initialize the two slice headers that are READ before any per-search write --
     // the fields the historic "zero the large-page block" fix (2f30856f) pinned
@@ -95,8 +92,7 @@ pub fn clearTables(wl: *worker_layout.WorkerLayout) void {
     search_driver.clearWorkerHistories(wl);
     const shared_history = wl.histories.shared_history.?;
     search_driver.clearSharedHistory(shared_history, .{ .index = wl.numa_thread_idx, .total = wl.numa_total });
-    const biases: [*]const i16 = @ptrCast(@alignCast(network_port.ftPtr() orelse return));
-    nnue_acc.clearRefreshCache(@ptrCast(&wl.refresh_table), biases);
+    nnue_acc.clearRefreshCache(@ptrCast(&wl.refresh_table), wl.network.biases());
 }
 
 // ---- tests ------------------------------------------------------------------
@@ -119,6 +115,8 @@ test "writeConstructorFields lands every member at its worker_off slot" {
     var sentinel_threads: worker_layout.ThreadPool = .{};
     var sentinel_tt: worker_layout.TranspositionTable = .{};
     var sentinel_manager: worker_layout.SearchManager = .{};
+    const sentinel_ft: [1]u8 = undefined;
+    const sentinel_layers: [1]u8 = undefined;
     const in = WorkerCtorInputs{
         .shared_history = &sentinel_shared,
         .threads = &sentinel_threads,
@@ -127,7 +125,7 @@ test "writeConstructorFields lands every member at its worker_off slot" {
         .thread_idx = 7,
         .numa_thread_idx = 8,
         .numa_total = 9,
-        .numa_access_token = 10,
+        .network = .{ .ft = &sentinel_ft, .layers = &sentinel_layers },
     };
     writeConstructorFields(buf.ptr, in);
 
@@ -145,7 +143,9 @@ test "writeConstructorFields lands every member at its worker_off slot" {
     try testing.expectEqual(@as(usize, 7), readPtr(buf.ptr, off.thread_idx));
     try testing.expectEqual(@as(usize, 8), readPtr(buf.ptr, off.numa_thread_idx));
     try testing.expectEqual(@as(usize, 9), readPtr(buf.ptr, off.numa_total));
-    try testing.expectEqual(@as(usize, 10), readPtr(buf.ptr, off.numa_access_token));
+    const network = off.network;
+    try testing.expectEqual(@intFromPtr(&sentinel_ft), readPtr(buf.ptr, network + @offsetOf(network_port.Weights, "ft")));
+    try testing.expectEqual(@intFromPtr(&sentinel_layers), readPtr(buf.ptr, network + @offsetOf(network_port.Weights, "layers")));
     try testing.expectEqual(@as(usize, 1), readPtr(buf.ptr, off.accumulator_stack_size_field));
 
     // Pin the read-before-write slice headers to empty: workerSetRootMoves /

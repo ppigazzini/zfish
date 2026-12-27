@@ -411,9 +411,3 @@ pub fn waitForSearchFinished(pool: *worker_layout.ThreadPool) void {
         threadWaitFinished(pool.threadTyped(index));
     }
 }
-
-pub fn ensureNetworkReplicated(pool: *worker_layout.ThreadPool) void {
-    // Note that the NNUE weights are always resident (no per-node Network replica), so the
-    // per-worker ensure_network_replicated is a no-op.
-    _ = pool;
-}

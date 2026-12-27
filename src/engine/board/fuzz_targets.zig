@@ -308,9 +308,9 @@ var eval_caches_buf: [worker_layout.accumulator_caches_size]u8 align(64) = undef
 /// body no-ops instead of dereferencing a null FT -- the target is then a vacuous pass rather
 /// than a spurious failure in an environment without the weights.
 fn ensureNetLoaded() bool {
-    if (network.ftPtr() != null) return true;
+    if (network.loaded() != null) return true;
     network.load("net/", "");
-    return network.ftPtr() != null;
+    return network.loaded() != null;
 }
 
 /// Assert the NNUE evaluation of ANY fuzzer-reached legal position completes without UB and
@@ -350,11 +350,11 @@ fn fuzzNnueEval(_: void, smith: *std.testing.Smith) anyerror!void {
     @memset(eval_stack_buf[0..], 0);
     nnue_acc.stackReset(stack);
     const cache: *nnue_acc.RefreshCache = @ptrCast(&eval_caches_buf);
-    const biases: [*]const i16 = @ptrCast(@alignCast(network.ftPtr().?));
-    nnue_acc.clearRefreshCache(cache, biases);
+    const net = network.loaded().?;
+    nnue_acc.clearRefreshCache(cache, net.biases());
 
     // Bound the net's one value, the forward pass alone since SFNNv17 dropped the psqt half.
-    const value = network.evaluate(&p, stack, cache);
+    const value = network.evaluate(&p, stack, cache, &net);
     const limit: i32 = 1 << 22;
     if (value > limit or value < -limit) return error.NnueValueOutOfRange;
 

@@ -1,7 +1,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const nnue_dims = @import("nnue_dimensions");
-const weight_storage = @import("nnue_weight_storage.zig");
+const weight_storage = @import("nnue_weight_storage");
 const nnue_inference = @import("nnue_inference.zig");
 const position_types = @import("position_types");
 const network_parse = @import("network_parse.zig");
@@ -91,6 +91,7 @@ pub fn load(root_directory: []const u8, requested_path: []const u8) void {
             }
         }
     }
+    weight_storage.refreshCopies();
 }
 
 /// Answer `export_net` as upstream's Network::export_embedded does in a build that embeds
@@ -157,10 +158,11 @@ const nnCurrent = weight_storage.nnCurrent;
 const markInitialized = weight_storage.markInitialized;
 const setLoadedState = weight_storage.setLoadedState;
 const equalCurrentName = weight_storage.equalCurrentName;
-const ftStorage = weight_storage.ftStorage;
-const layerStorage = weight_storage.layerStorage;
-const layerPtr = weight_storage.layerPtr;
-pub const ftPtr = weight_storage.ftPtr;
+pub const Weights = weight_storage.Weights;
+pub const loaded = weight_storage.loaded;
+pub const onNode = weight_storage.onNode;
+pub const isOnNode = weight_storage.isOnNode;
+pub const dropCopies = weight_storage.dropCopies;
 
 fn loadUserNet(dir: []const u8, evalfile_path: []const u8) void {
     markInitialized();

@@ -28,7 +28,7 @@ the hook pattern see [architecture.md](architecture.md).
 | `src/platform/thread_runtime.zig` | The job runner: `ThreadRuntime` — one `std.Thread` running `idleLoop`, plus `runCustomJob` / `waitForSearchFinished` / `deinit`, over the OS primitives [platform.md](platform.md) owns |
 | `src/platform/search_thread.zig` | `SearchThread` — the vehicle: the `worker` handle, the heap `ThreadRuntime`, the thread index; `startSearching`, `clearWorker`, and the pool-level `startPoolSiblings` / `waitPoolSiblings` |
 | `src/platform/thread_pool.zig` | The `worker_layout.ThreadPool` footprint writer: `set` (spawn + attach a Worker per index via an injected `ThreadBuilder`), `clear` (drain, join, free), `waitThread`, `boundNodesAssign` |
-| `src/platform/thread.zig` | The pool policy layer: `reconfigure`, `startThinking`, `clear`, `startSearching`, `waitForSearchFinished`, `nodesSearched` / `tbHits`, `ensureNetworkReplicated`, `nextPowerOfTwo` |
+| `src/platform/thread.zig` | The pool policy layer: `reconfigure`, `startThinking`, `clear`, `startSearching`, `waitForSearchFinished`, `nodesSearched` / `tbHits`, `nextPowerOfTwo` |
 | `src/platform/thread_vote.zig` | `ThreadSummary`, `bestThreadIndex`, `bestThreadWorker` — the Lazy-SMP vote |
 | `src/platform/runtime_hooks.zig` | The lifecycle hook registry (`worker_build`, `worker_clear`, `worker_destroy`, the setup-state handoff, the shared-history insert/clear, `verify_thread_graph`) |
 | `src/platform/numa.zig`, `numa/config.zig`, `numa/policy.zig`, `numa/system.zig`, `numa/affinity.zig`, `numa/replication.zig` | The topology surface, the `NumaConfig` model + thread distribution, the `NumaPolicy` string reader, the host's own topology, the thread binding, and the replica registry |
@@ -119,7 +119,7 @@ they were last filled: `goEngine` sets it, `searchClearEngine` and `resizeThread
 clear it. While it is clear, `ucinewgame` and `Clear Hash` skip the fills, and so do
 `Threads` and `Hash` set to the value they hold. After a search all four fill as before.
 
-`resizeThreads` then sizes the TT and calls `ensureNetworkReplicated`. Allocation and
+`resizeThreads` then sizes the TT. Allocation and
 spawn failures propagate as `!void` to `resizeThreadsEngine`, the single handling
 boundary.
 
@@ -186,11 +186,11 @@ thread count on it. An unbound pool counts every thread as node 0's.
 | `nodes`, `tb_hits`, `best_move_changes`, `sel_depth`, `root_depth`, `nmp_min_ply` | Per-worker (read across threads only for aggregation) | `WorkerLayout` |
 | `limits`, `tb_config` | Per-worker copy, written identically by `applyRootSetup` | `WorkerLayout.limits`, `.tb_config` |
 | `SearchManager` (time management, `ponder`, `stop_on_ponderhit`) | Per-worker, meaningful only on thread 0 | `WorkerLayout.manager` |
-| `thread_idx`, `numa_thread_idx`, `numa_total`, `numa_access_token` | Per-worker identity | `WorkerLayout`, written by `worker_construct` |
+| `thread_idx`, `numa_thread_idx`, `numa_total` | Per-worker identity | `WorkerLayout`, written by `worker_construct` |
 | Transposition table | **Shared, unsynchronized** | `WorkerLayout.tt` → `SharedState.tt` |
 | Correction + pawn + continuation histories | **Shared by the workers of one node** | `WorkerHistories.shared_history` → `SharedState.shared_histories` (`shared_histories_map` holds one `SharedHistories` per populated node; continuation entries relaxed-atomic) |
 | `stop`, `increase_depth`, `setup_states`, the threads and bound slices | **Shared** | `worker_layout.ThreadPool` |
-| NNUE network weights | **Shared, always resident** — not replicated per node | `engine/eval/` network storage |
+| NNUE network weights | **Shared, read-only** by the workers of one node | `WorkerLayout.network`, two pointers into `nnue_weight_storage`: the loaded net, or the node's copy of it |
 
 `SharedHistories` is allocated from large pages and sized by
 `shared_histories.sharedHistoriesSizes(thread_count)`: the correction and pawn arrays
@@ -268,15 +268,24 @@ a per-thread node index, `thread_pool.set` confines each thread to its node's CP
 `thread_pool.boundNodesAssign` records the index in the pool's `bound` slice, and the per-node
 thread counts drive the shared-history sizing.
 
-Two things are replicated per node:
+Two things exist once per node, and both live as long as the pool:
 
-| Object | Registry | Notes |
+| Object | Where | Notes |
 | --- | --- | --- |
-| `SharedHistories` (correction + pawn) | `shared_histories_map` — a NUMA-index → entry map with construct/free hooks | Built by `reconfigure`, one entry per populated node, sized for that node's thread count |
-| The NNUE network | `numa/replication.zig` — `NumaReplicationContext` tracks each `NumaReplicatedBase` hook and re-notifies on a config change | The context is live (it owns the `NumaConfig` the engine binds from), but **replication is not**: `thread.ensureNetworkReplicated` is still `_ = pool;`, the weights are always resident. Upstream shares one net across processes via `shm`; zfish allocates a private copy per process (measured: **+106 MiB per process**, PSS 286 vs 505 for two engines) |
+| `SharedHistories` (correction + pawn + continuation) | `shared_histories_map` — a NUMA-index → entry map with construct/free hooks | Built by `reconfigure`, one entry per populated node, sized for that node's thread count |
+| The NNUE network | `nnue_weight_storage.onNode` | The first worker built on a node copies the net, on its own bound thread. Node 0's copy replaces the loaded net, so one node holds one |
+
+The net is copied when a bound pool runs on several nodes, or on one the user named:
+`numa.requiresReplication`, upstream's own rule. Any other pool reads the loaded net. The next `reconfigure` frees the copies along with the history banks, so a resize
+of a bound pool copies again. A new `EvalFile` is written into the copies in place
+(`refreshCopies`), and the workers keep their pointers. `Network replica N` reports one line per
+node of the config: `Local memory.` or, where no thread is bound, `No allocation.`
+
+Upstream also shares one net between processes, through `shm`. zfish does not: each process has
+its own (measured: **+106 MiB per process**, PSS 286 vs 505 for two engines).
 
 `parity-numa` holds the binding: it builds pools over one to four nodes of one CPU each,
-searches, and reads every thread's CPU mask from `/proc`. Where the nodes come from, and what
+searches, counts the copies of the net, and reads every thread's CPU mask from `/proc`. Where the nodes come from, and what
 each `NumaPolicy` value selects, is in [platform.md](platform.md#numa).
 
 ## The seams

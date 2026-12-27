@@ -31,6 +31,7 @@ comptime {
     _ = @import("nnue_dimensions");
     _ = @import("nnue_misc");
     _ = @import("nnue_refresh_cache");
+    _ = @import("nnue_weight_storage");
     _ = @import("option_source");
     _ = @import("output_sink");
     _ = @import("page_alloc");

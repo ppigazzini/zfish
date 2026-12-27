@@ -340,7 +340,7 @@ pub fn goEngine(engine_ptr: *engine_object.EngineObject, limits_ptr: *const work
     finishSearchEngine(engine_ptr);
     engine_ptr.dirty = true;
     std.debug.assert(limits_ptr.perftValue() == 0);
-    verifyNetwork();
+    verifyNetwork(engine_ptr);
     engine_ptr.search_is_bounded = limits_ptr.endsWithoutStop(engine_ptr.positionPtr().side_to_move);
     // Handle startThinking's root-move setup OOM here (selected-moves / root-fen / RootMoves /
     // per-thread contexts): it now propagates OOM as `!void`, and this is the single handling
@@ -402,7 +402,6 @@ pub fn resizeThreads(
     );
 
     setTtSize(threads, tt, option_port.optionHash());
-    thread_port.ensureNetworkReplicated(threads);
 }
 
 pub fn resizeThreadsEngine(engine_ptr: *engine_object.EngineObject) void {

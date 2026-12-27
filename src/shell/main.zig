@@ -24,6 +24,7 @@ const engine_object = @import("engine_object"); // hold the engine object contai
 const misc_port = @import("misc");
 const state_list_port = @import("state_list"); // hold the `states` member
 const option_port = @import("option");
+const network_port = @import("network");
 const position_port = @import("position");
 const thread_port = @import("thread");
 const uci_port = @import("uci");
@@ -212,10 +213,10 @@ fn freeSideTt() void {
     engine_object.sideTtReset();
 }
 
-/// Read SharedState.sharedHistories (a reference, the 4th pointer field of the
-/// SharedState bundle: options/threads/tt/shared_histories/network) through the typed
-/// worker_layout.SharedState view and clear the map.
+/// Drop what the last pool's nodes held, its Workers being gone: every history bank, and every
+/// copy of the net but the loaded one.
 fn sharedStateClearHistories(shared_state: *const anyopaque) void {
+    network_port.dropCopies();
     engine_port.sharedHistoriesClear(engine_port.SharedState.fromPtr(shared_state).shared_histories);
 }
 /// Insert one node's history bank. It is allocated here and touched by no one until the node's
@@ -268,8 +269,11 @@ fn workerBuild(spec: *const runtime_hooks.WorkerSpec, thread: *worker_layout.Thr
     // engine can keep the previous thread count. Panicking here made that unwind unreachable.
     const manager: ?*worker_layout.SearchManager =
         if (spec.thread_idx == 0) try makeSearchManager() else null;
+    errdefer if (manager) |m| std.heap.c_allocator.destroy(m);
     const raw = memory_port.alignedLargePagesAlloc(worker_layout.worker_size) orelse
         return error.OutOfMemory;
+    errdefer memory_port.alignedLargePagesFree(raw);
+    const network = if (spec.replicated) try network_port.onNode(spec.node) else network_port.loaded().?;
     const shared_history = engine_port.sharedHistoriesAt(ss.shared_histories, spec.node);
     worker_construct.construct(raw, .{
         .shared_history = shared_history,
@@ -279,7 +283,7 @@ fn workerBuild(spec: *const runtime_hooks.WorkerSpec, thread: *worker_layout.Thr
         .thread_idx = spec.thread_idx,
         .numa_thread_idx = spec.idx_on_node,
         .numa_total = spec.threads_on_node,
-        .numa_access_token = spec.node,
+        .network = network,
     });
     thread.worker = @ptrCast(@alignCast(raw));
 }

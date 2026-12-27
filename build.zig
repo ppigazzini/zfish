@@ -153,6 +153,7 @@ pub fn build(b: *std.Build) void {
     exe.root_module.addImport("time_source", mods.get("time_source").?);
     exe.root_module.addImport("tb_extend_source", mods.get("tb_extend_source").?);
     exe.root_module.addImport("tb_extend", mods.get("tb_extend").?);
+    exe.root_module.addImport("network", mods.get("network").?);
     exe.root_module.addImport("page_alloc", mods.get("page_alloc").?);
     exe.root_module.addImport("option_source", mods.get("option_source").?);
     exe.root_module.addImport("tb_source", mods.get("tb_source").?);

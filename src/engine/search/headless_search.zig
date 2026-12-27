@@ -59,7 +59,7 @@ fn deterministicIntByName(name: []const u8) i32 {
 /// TT / shared-histories allocation fails; the caller then treats the search as skipped.
 fn ensureReady() bool {
     if (g_ready) return true;
-    if (network.ftPtr() == null) return false;
+    if (network.loaded() == null) return false;
 
     g_shared = search_driver.constructSharedHistories(1) catch return false;
 
@@ -90,7 +90,7 @@ fn ensureReady() bool {
         .thread_idx = 0, // 0 => main thread => the depth cap applies
         .numa_thread_idx = 0,
         .numa_total = 1,
-        .numa_access_token = 0,
+        .network = network.loaded().?,
     });
     worker_construct.clearTables(WorkerLayout.fromPtr(&g_worker));
 
@@ -214,11 +214,11 @@ test "headless search: startpos to a shallow depth yields a legal move + finite 
     // Load the net from the repo (cwd is the build root; "resources/" is where build.zig
     // fetches it -- net_cmd.setCwd(b.path("resources"))).
     // Skip cleanly if the weights are unavailable in this environment.
-    if (network.ftPtr() == null) {
+    if (network.loaded() == null) {
         const dir = "resources/";
         network.load(dir, "");
     }
-    if (network.ftPtr() == null) return error.SkipZigTest; // net unavailable -> skip cleanly
+    if (network.loaded() == null) return error.SkipZigTest; // net unavailable -> skip cleanly
 
     const start_fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
     const r = searchFen(start_fen, 0, 6) orelse return error.SearchReturnedNull;
@@ -255,11 +255,11 @@ test "headless search: startpos to a shallow depth yields a legal move + finite 
 // truncated `previous` chain) fails CI without needing `--fuzz`.
 test "headless search: searchPosition over many random legal lines stays crash-free" {
     position.initRuntime();
-    if (network.ftPtr() == null) {
+    if (network.loaded() == null) {
         const dir = "resources/";
         network.load(dir, "");
     }
-    if (network.ftPtr() == null) return error.SkipZigTest;
+    if (network.loaded() == null) return error.SkipZigTest;
 
     const start_fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
     var prng: std.Random.DefaultPrng = .init(0xC0FFEE);
@@ -300,11 +300,11 @@ test "headless search: searchPosition over many random legal lines stays crash-f
 // carries no increment in the engine's hottest function.
 test "headless search: every accumulator update route is exercised" {
     position.initRuntime();
-    if (network.ftPtr() == null) {
+    if (network.loaded() == null) {
         const dir = "resources/";
         network.load(dir, "");
     }
-    if (network.ftPtr() == null) return error.SkipZigTest;
+    if (network.loaded() == null) return error.SkipZigTest;
 
     nnue_acc.resetPathCounts();
 
@@ -342,22 +342,21 @@ var walk_cache_buf: [worker_layout.accumulator_caches_size]u8 align(64) = undefi
 var fresh_stack_buf: [worker_layout.accumulator_stack_size]u8 align(64) = undefined;
 var fresh_cache_buf: [worker_layout.accumulator_caches_size]u8 align(64) = undefined;
 
-fn rebuiltEval(pos: *const position.Position, biases: [*]const i16) i32 {
+fn rebuiltEval(net: *const network.Weights, pos: *const position.Position) i32 {
     const stack: *nnue_acc.AccumulatorStack = @ptrCast(&fresh_stack_buf);
     const cache: *nnue_acc.RefreshCache = @ptrCast(&fresh_cache_buf);
     nnue_acc.stackReset(stack);
-    nnue_acc.clearRefreshCache(cache, biases);
-    return network.evaluate(pos, stack, cache);
+    nnue_acc.clearRefreshCache(cache, net.biases());
+    return network.evaluate(pos, stack, cache, net);
 }
 
 test "headless search: a K32H3 block change evaluates incrementally as it does rebuilt" {
     position.initRuntime();
-    if (network.ftPtr() == null) {
+    if (network.loaded() == null) {
         const dir = "resources/";
         network.load(dir, "");
     }
-    const ft = network.ftPtr() orelse return error.SkipZigTest;
-    const biases: [*]const i16 = @ptrCast(@alignCast(ft));
+    const net = network.loaded() orelse return error.SkipZigTest;
 
     const promotion: u16 = 1 << 14;
     const to_queen: u16 = (5 - 2) << 12;
@@ -385,8 +384,8 @@ test "headless search: a K32H3 block change evaluates incrementally as it does r
         _ = position.setPosition(&p, c.fen.ptr, c.fen.len, 0, &st, worker_layout.position_size, worker_layout.state_info_size);
 
         nnue_acc.stackReset(stack);
-        nnue_acc.clearRefreshCache(cache, biases);
-        _ = network.evaluate(&p, stack, cache); // compute the root slot for both sides
+        nnue_acc.clearRefreshCache(cache, net.biases());
+        _ = network.evaluate(&p, stack, cache, &net); // compute the root slot for both sides
 
         const wanted: u16 = c.flags | (@as(u16, c.from) << 6) | c.to;
         var legal: [256]u16 = undefined;
@@ -395,7 +394,7 @@ test "headless search: a K32H3 block change evaluates incrementally as it does r
 
         const out = nnue_acc.stackPush(stack, &p);
         position.doMove(&p, wanted, &next, @intFromBool(position.givesCheck(&p, wanted)), out.dirty_piece, out.dirty_threats, null);
-        try std.testing.expectEqual(rebuiltEval(&p, biases), network.evaluate(&p, stack, cache));
+        try std.testing.expectEqual(rebuiltEval(&net, &p), network.evaluate(&p, stack, cache, &net));
     }
 }
 
@@ -406,12 +405,11 @@ test "headless search: a K32H3 block change evaluates incrementally as it does r
 // slots, which the step first walks forward under the old king square.
 test "headless search: the hybrid step takes castling, a lower refresh point and an uncomputed parent" {
     position.initRuntime();
-    if (network.ftPtr() == null) {
+    if (network.loaded() == null) {
         const dir = "resources/";
         network.load(dir, "");
     }
-    const ft = network.ftPtr() orelse return error.SkipZigTest;
-    const biases: [*]const i16 = @ptrCast(@alignCast(ft));
+    const net = network.loaded() orelse return error.SkipZigTest;
 
     const castling: u16 = 3 << 14;
     const fen = "r3k2r/pppqbppp/2np1n2/4p3/4P3/2NP1N2/PPPQBPPP/R3K2R w KQkq - 0 8";
@@ -432,8 +430,8 @@ test "headless search: the hybrid step takes castling, a lower refresh point and
         _ = position.setPosition(&p, fen.ptr, fen.len, 0, &states[0], worker_layout.position_size, worker_layout.state_info_size);
 
         nnue_acc.stackReset(stack);
-        nnue_acc.clearRefreshCache(cache, biases);
-        _ = network.evaluate(&p, stack, cache); // compute the root slot for both sides
+        nnue_acc.clearRefreshCache(cache, net.biases());
+        _ = network.evaluate(&p, stack, cache, &net); // compute the root slot for both sides
 
         for (line, 1..) |m, ply| {
             const wanted: u16 = m.flags | (@as(u16, m.from) << 6) | m.to;
@@ -445,7 +443,7 @@ test "headless search: the hybrid step takes castling, a lower refresh point and
         }
 
         const hybrid_before = nnue_acc.path_counts.hybrid;
-        try std.testing.expectEqual(rebuiltEval(&p, biases), network.evaluate(&p, stack, cache));
+        try std.testing.expectEqual(rebuiltEval(&net, &p), network.evaluate(&p, stack, cache, &net));
         try std.testing.expect(nnue_acc.path_counts.hybrid > hybrid_before);
     }
 }

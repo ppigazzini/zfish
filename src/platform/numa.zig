@@ -67,6 +67,12 @@ pub fn distributeThreadsAmongNodes(numa_context: *const NumaReplicationContext, 
     return @max(cfg.nodes.items.len, 1);
 }
 
+/// Say whether each node needs its own copy of what every thread reads. One node chosen by the
+/// system does not: the loader ran on it.
+pub fn requiresReplication(numa_context: *const NumaReplicationContext) bool {
+    return numa_context.config.custom_affinity or numa_context.config.numNodes() > 1;
+}
+
 /// Confine the calling thread to `node`'s CPUs. Answer false when the system refuses.
 pub fn bindCurrentThread(numa_context: *const NumaReplicationContext, node: usize) bool {
     const nodes = numa_context.config.nodes.items;

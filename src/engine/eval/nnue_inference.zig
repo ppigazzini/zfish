@@ -1,13 +1,13 @@
 // Run the NNUE inference / forward pass, split out of network.zig. Pure compute: reads
-// the feature-transformer and per-bucket affine-layer weights from the shared
-// nnue_weight_storage leaf and runs the accumulator transform + affine layers.
+// the feature-transformer and per-bucket affine-layer weights from the copy it is
+// handed (nnue_weight_storage) and runs the accumulator transform + affine layers.
 // No file I/O and no dependency on network.zig, so it sits below the I/O half.
 // Bench-verified bit-exact (node signature 2497913 on every arch).
 
 const std = @import("std");
 const position_types = @import("position_types");
 const nnue_accumulator_port = @import("nnue_accumulator");
-const weight_storage = @import("nnue_weight_storage.zig");
+const weight_storage = @import("nnue_weight_storage");
 const nnue_affine = @import("nnue_affine.zig");
 const nnue_parse = @import("nnue_parse.zig");
 
@@ -33,8 +33,8 @@ const pawn_piece_type: usize = 1;
 const queen_piece_type: usize = 5;
 const king_piece_type: usize = 6;
 
-const layerPtr = weight_storage.layerPtr;
-const ftPtr = weight_storage.ftPtr;
+const Weights = weight_storage.Weights;
+const LayerStack = weight_storage.LayerStack;
 
 /// Hold the `eval` trace: one value per STORED stack, the first `layer_stacks` of
 /// `positional` -- upstream's NnueEvalTrace.layerStacks (SFNNv20) -- and the stored stack
@@ -50,29 +50,25 @@ pub const TraceOutput = struct {
 /// -> fc_2 (affine 128->1), plus the fwdOut skip term. Bit-exact with the
 /// SSSE3 integer path. Weights are int8 in the SSSE3-scrambled layout;
 /// biases int32 linear. WeightScaleBits=6.
-/// Return the layer arrays with their true 64-byte alignment (each is its own
-/// page_alloc block, >=64-aligned by contract): the affine kernels need the
-/// alignment in the type so non-VEX SSE can fold weight loads into pmaddubsw's
-/// m128 operand instead of paying a separate movdqu per chunk.
-///
-/// Spell the unwrap `orelse unreachable`, not `.?`: the two lower differently, and `.?` here
-/// reschedules aarch64's propagateBucket, a tier with no instruction lane to price it.
-fn layerBiases(bucket: usize, idx: usize) [*]align(cache_line_size) const i32 {
-    return @ptrCast(@alignCast(layerPtr(bucket, idx, .biases) orelse unreachable));
+/// Return the layer arrays with their true 64-byte alignment (each starts a cache line of
+/// the arena): the affine kernels need the alignment in the type so non-VEX SSE can fold
+/// weight loads into pmaddubsw's m128 operand instead of paying a separate movdqu per chunk.
+fn layerBiases(stack: LayerStack, comptime idx: usize) [*]align(cache_line_size) const i32 {
+    return @ptrCast(@alignCast(stack.part(idx, .biases)));
 }
-fn layerWeights(bucket: usize, idx: usize) [*]align(cache_line_size) const i8 {
-    return @ptrCast(@alignCast(layerPtr(bucket, idx, .weights) orelse unreachable));
+fn layerWeights(stack: LayerStack, comptime idx: usize) [*]align(cache_line_size) const i8 {
+    return @ptrCast(@alignCast(stack.part(idx, .weights)));
 }
 
-fn propagateBucket(bucket: usize, transformed: [*]const u8, nnz: *const nnue_accumulator_port.NnzOut) i32 {
+fn propagateBucket(stack: LayerStack, transformed: [*]const u8, nnz: *const nnue_accumulator_port.NnzOut) i32 {
     // Read the affine-layer weights from the Zig-owned storage. The parse
     // writes this storage and is the sole source, so the eval is bench-verified.
-    const fc0_b = layerBiases(bucket, 0);
-    const fc0_w = layerWeights(bucket, 0);
-    const fc1_b = layerBiases(bucket, 1);
-    const fc1_w = layerWeights(bucket, 1);
-    const fc2_b = layerBiases(bucket, 2);
-    const fc2_w = layerWeights(bucket, 2);
+    const fc0_b = layerBiases(stack, 0);
+    const fc0_w = layerWeights(stack, 0);
+    const fc1_b = layerBiases(stack, 1);
+    const fc1_w = layerWeights(stack, 1);
+    const fc2_b = layerBiases(stack, 2);
+    const fc2_w = layerWeights(stack, 2);
 
     // Run fc_0: affine 1024 -> 32 (PaddedInputDimensions = 1024).
     var fc0_out: [32]i32 = undefined;
@@ -127,12 +123,16 @@ fn propagateBucket(bucket: usize, transformed: [*]const u8, nnz: *const nnue_acc
 
 /// Return the net's value for the side to move: the bucket's forward pass. SFNNv17 dropped
 /// the psqt half, so this is the positional output alone.
+///
+/// `net` comes after the three pointers the transform takes in the same places, so none of
+/// them changes register on the way down.
 pub fn evaluate(
     pos: *const Position,
     accumulator_stack: *nnue_accumulator_port.AccumulatorStack,
     cache: *nnue_accumulator_port.RefreshCache,
+    net: *const Weights,
 ) i32 {
-    return evaluateBucketRaw(pos, accumulator_stack, cache, layerStack(pos));
+    return evaluateBucketRaw(pos, accumulator_stack, cache, net, layerStack(pos));
 }
 
 /// Score every STORED layer stack over ONE transform -- upstream's trace_evaluate. The transformer
@@ -142,6 +142,7 @@ pub fn traceEvaluate(
     pos: *const Position,
     accumulator_stack: *nnue_accumulator_port.AccumulatorStack,
     cache: *nnue_accumulator_port.RefreshCache,
+    net: *const Weights,
 ) TraceOutput {
     var output = TraceOutput{
         .positional = @splat(0),
@@ -151,10 +152,10 @@ pub fn traceEvaluate(
 
     var transformed: [transformed_feature_bytes]u8 align(cache_line_size) = undefined;
     var nnz: nnue_accumulator_port.NnzOut = undefined;
-    networkTransform(pos, accumulator_stack, cache, @ptrCast(&transformed), &nnz);
+    networkTransform(pos, accumulator_stack, cache, net.ft, @ptrCast(&transformed), &nnz);
 
     for (0..output.layer_stacks) |bucket| {
-        output.positional[bucket] = propagateBucket(bucket, @ptrCast(&transformed), &nnz);
+        output.positional[bucket] = propagateBucket(net.layerStack(bucket), @ptrCast(&transformed), &nnz);
     }
 
     return output;
@@ -166,13 +167,15 @@ fn evaluateBucketRaw(
     pos: *const Position,
     accumulator_stack: *nnue_accumulator_port.AccumulatorStack,
     cache: *nnue_accumulator_port.RefreshCache,
+    net: *const Weights,
     bucket: usize,
 ) i32 {
     var transformed: [transformed_feature_bytes]u8 align(cache_line_size) = undefined;
     var nnz: nnue_accumulator_port.NnzOut = undefined;
 
-    networkTransform(pos, accumulator_stack, cache, @ptrCast(&transformed), &nnz);
-    return propagateBucket(bucket, @ptrCast(&transformed), &nnz);
+    const stack = net.layerStack(bucket);
+    networkTransform(pos, accumulator_stack, cache, net.ft, @ptrCast(&transformed), &nnz);
+    return propagateBucket(stack, @ptrCast(&transformed), &nnz);
 }
 
 /// Select the layer stack -- upstream Network::layer_stack (SFNNv20). Four keys make one of
@@ -211,12 +214,12 @@ fn networkTransform(
     pos: *const Position,
     accumulator_stack: *nnue_accumulator_port.AccumulatorStack,
     cache: *nnue_accumulator_port.RefreshCache,
+    ft: [*]const u8,
     transformed_ptr: [*]u8,
     nnz: *nnue_accumulator_port.NnzOut,
 ) void {
-    const ft: *const nnue_accumulator_port.FeatureTransformer = @ptrCast(ftPtr() orelse @panic("feature-transformer storage not initialized"));
     const stm = pos.side_to_move;
-    nnue_accumulator_port.transform(accumulator_stack, pos, ft, cache, stm, transformed_ptr, nnz);
+    nnue_accumulator_port.transform(accumulator_stack, pos, @ptrCast(ft), cache, stm, transformed_ptr, nnz);
 }
 
 // Cover affineDpbusd's codegen paths (portable pmaddwd; 128-bit pmaddubsw+pmaddwd on the SSSE3

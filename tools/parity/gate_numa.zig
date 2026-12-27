@@ -16,7 +16,8 @@ const Interactive = session.Interactive;
 const max_nodes = 4;
 
 /// numa: for one node to `max_nodes`, put one thread on each and a second on the first, search,
-/// and require each node's CPU to hold exactly the threads the report gives it. A pool that
+/// and require a copy of the net on each node, and each node's CPU to hold exactly the threads
+/// the report gives it. A pool that
 /// indexes one node's history bank with another's thread count dies in the build instead.
 pub fn runNuma(gpa: std.mem.Allocator, io: Io, bin: []const u8) noreturn {
     const cpus = std.Thread.getCpuCount() catch 1;
@@ -35,6 +36,8 @@ pub fn runNuma(gpa: std.mem.Allocator, io: Io, bin: []const u8) noreturn {
 
         s.send("position startpos\ngo depth 8\n");
         if (!s.fillUntil("\nbestmove ")) fail("numa: no bestmove from a pool over {d} nodes", .{nodes});
+        const copies = std.mem.count(u8, s.buffered(), ": Local memory.");
+        if (copies != nodes) fail("numa: {d} copies of the net for a pool over {d} nodes", .{ copies, nodes });
         if (builtin.target.os.tag == .linux) {
             const held = threadsPerCpu(gpa, io, s.child.id.?) catch |err| fail("numa: cannot read the engine's threads: {s}", .{@errorName(err)});
             for (held, 0..) |count, cpu| {
@@ -44,7 +47,7 @@ pub fn runNuma(gpa: std.mem.Allocator, io: Io, bin: []const u8) noreturn {
         }
         if (!s.finish()) fail("numa: unclean exit after a pool over {d} nodes", .{nodes});
     }
-    std.debug.print("numa: OK (pools over 1 to {d} nodes search, {s})\n", .{ most, if (builtin.target.os.tag == .linux) "each thread confined to its node" else "affinity not readable here" });
+    std.debug.print("numa: OK (pools over 1 to {d} nodes search, a net on each, {s})\n", .{ most, if (builtin.target.os.tag == .linux) "each thread confined to its node" else "affinity not readable here" });
     std.process.exit(0);
 }
 

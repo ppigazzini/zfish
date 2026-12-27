@@ -247,8 +247,7 @@ referent type, and a graph root cannot be in a cycle).
 `startThinking`; root-setup OOM fails loudly at this single boundary rather than in
 each leaf. The reconfigure chain — `resizeThreadsEngine` → `resizeThreads` — waits for
 the search, rebuilds the live `SharedState` from the threads/TT/shared-histories
-handles, reconfigures the pool, sizes the TT from the `Hash` option, and replicates the
-network. It is the one place a thread-pool OOM or spawn failure is handled; the pool it
+handles, reconfigures the pool, and sizes the TT from the `Hash` option. It is the one place a thread-pool OOM or spawn failure is handled; the pool it
 drives is described in [multithreading.md](multithreading.md).
 
 ## Bench
@@ -302,9 +301,9 @@ closes its interval instead of leaking it into the next search.
 
 ## Invariants
 
-**The net loads before the threads are built.** Worker construction reads the
-feature-transformer biases, so a missing net would first surface as a null unwrap on a
-worker thread in an unrelated subsystem. `initBody` checks `ftPtr()` at the site that
+**The net loads before the threads are built.** Worker construction takes the weights,
+so a missing net would first surface as a null unwrap on a
+worker thread in an unrelated subsystem. `initBody` checks `network.loaded()` at the site that
 requires it — between the load and the first code that needs it — and reports the file
 sought, every directory searched, and where to get it, then exits non-zero. The
 diagnostic goes to stderr, not through `uci_output`: it must not be swallowed by quiet

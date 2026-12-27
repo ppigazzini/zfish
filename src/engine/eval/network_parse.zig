@@ -12,13 +12,12 @@ const std = @import("std");
 const nnue_parse = @import("nnue_parse.zig");
 const nnue_dims = @import("nnue_dimensions");
 const nnue_hash = @import("nnue_hash.zig");
-const weight_storage = @import("nnue_weight_storage.zig");
+const weight_storage = @import("nnue_weight_storage");
 
 const setLoadedState = weight_storage.setLoadedState;
 const nnCurrent = weight_storage.nnCurrent;
 const ftStorage = weight_storage.ftStorage;
 const layerStorage = weight_storage.layerStorage;
-const layerPtr = weight_storage.layerPtr;
 
 pub const network_version: u32 = 0x6A448AFA; // upstream nnue_common.h Version (post-merge format)
 
@@ -158,10 +157,6 @@ fn appendLayerStackTable(out: *std.ArrayList(u8), a: std.mem.Allocator, table: *
         try out.appendSlice(a, &half);
     }
 }
-
-// Transform one output bucket (FT). Reads weights from the feature-transformer
-// storage above (always resident after a network load) and runs the Zig accumulator
-// transform.
 
 /// Parse the feature transformer into the Zig-owned storage and return the bytes
 /// consumed (leading component hash + the LEB-coded params). The parse is the sole

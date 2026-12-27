@@ -14,6 +14,7 @@ const root_move = @import("root_move");
 const tt_types = @import("tt_types");
 const state_list = @import("state_list");
 const tb_config_types = @import("tb_config");
+const Weights = @import("nnue_weight_storage").Weights;
 
 /// Derive the Worker footprint from the layout itself; the allocations size to it.
 pub const worker_size: usize = @sizeOf(WorkerLayout);
@@ -85,7 +86,7 @@ pub const WorkerLayout = struct {
     thread_idx: usize,
     numa_thread_idx: usize,
     numa_total: usize,
-    numa_access_token: usize,
+    network: Weights, // the copy of the net this Worker's node reads
     manager: ?*SearchManager, // the worker's SearchManager (null before build / after free)
     tb_config: TbConfig, // the root tablebase decision the in-search WDL probe is gated on
     threads: *ThreadPool,
@@ -148,7 +149,7 @@ pub const worker_off = struct {
     pub const thread_idx = @offsetOf(WorkerLayout, "thread_idx");
     pub const numa_thread_idx = @offsetOf(WorkerLayout, "numa_thread_idx");
     pub const numa_total = @offsetOf(WorkerLayout, "numa_total");
-    pub const numa_access_token = @offsetOf(WorkerLayout, "numa_access_token");
+    pub const network = @offsetOf(WorkerLayout, "network");
     pub const manager = @offsetOf(WorkerLayout, "manager");
     pub const tb_config = @offsetOf(WorkerLayout, "tb_config");
     pub const threads = @offsetOf(WorkerLayout, "threads");

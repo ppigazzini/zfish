@@ -53,7 +53,7 @@ pub const PerftResult = struct {
 };
 
 pub fn perftEngine(engine_ptr: *engine_object.EngineObject, depth: i32) PerftResult {
-    verifyNetwork();
+    verifyNetwork(engine_ptr);
     const fen_text = fen(engine_ptr.positionPtr()) orelse @panic("perft: null fen");
     const chess960 = option_port.intByName("UCI_Chess960") != 0;
 

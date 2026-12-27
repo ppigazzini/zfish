@@ -27,6 +27,8 @@ pub const WorkerSpec = struct {
     node: usize,
     idx_on_node: usize,
     threads_on_node: usize,
+    /// Say whether the node reads its own copy of the net.
+    replicated: bool,
 };
 
 fn hookPanic(comptime name: []const u8) noreturn {

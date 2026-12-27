@@ -26,17 +26,13 @@
 # Format: <TAG><tab><extended regex, matched against one diff line>
 
 # Upstream's Engine::verify_network reports the per-NUMA-node allocation status of the net
-# (engine.cpp). It needs two subsystems zfish does not have: NUMA replication of the network
-# (zfish keeps one global feature-transformer storage, so there are no per-node replicas to
-# report) and upstream's src/shm.h system-wide shared constant allocation (zfish loads the net
-# into process-local memory, so even a single replica could not honestly print "Shared
-# memory."). Emitting the line with a fabricated status would put a false statement in the
-# transcript, which is worse than the gap -- so zfish tells the truth about its own allocation
-# and the two lines differ in that one word.
+# (engine.cpp), and maps the net through src/shm.h, one mapping for every process on the host.
+# zfish loads it into process-local memory, so its status is `Local memory.` and printing
+# upstream's word would put a false statement in the transcript. The lines and their count agree.
 #
-# EXPIRING because it is a GAP: the day NUMA replication lands, zfish prints what upstream
-# prints, these stop matching, and the gate says so. Each side pins the word the other side
-# must not be saying, and the count is compared rather than wildcarded.
+# EXPIRING because it is a GAP: the day the net is shared between processes, zfish prints what
+# upstream prints, these stop matching, and the gate says so. Each side pins the word the other
+# side must not be saying, and the count is compared rather than wildcarded.
 EXPIRING	^< info string Network replica [0-9]+: Shared memory\.$
 EXPIRING	^> info string Network replica [0-9]+: Local memory\.$
 

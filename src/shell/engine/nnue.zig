@@ -16,6 +16,7 @@ const network_port = @import("network");
 const uci_output = @import("uci_output");
 const engine_object = @import("engine_object");
 const thread_port = @import("thread");
+const numa = @import("numa");
 
 pub fn printInfoString(str: []const u8) void {
     var it = std.mem.splitScalar(u8, str, '\n');
@@ -37,19 +38,15 @@ pub fn printInfoString(str: []const u8) void {
 /// Treat the external net as a RUNTIME input, not a build-time one: network.zig's
 /// embedded net is an unconditional 1-byte stub, so the real net must come from disk.
 /// `network.load` resolves EvalFile against the cwd and the binary directory, and
-/// reports nothing when every candidate misses. The worker clear then reads the
-/// feature-transformer biases (worker_construct.clearTables), which `orelse return`s on a
-/// null ftPtr and leaves the refresh cache zeroed -- so the miss first surfaces as an
-/// evaluation from no weights, on a worker thread, in an unrelated subsystem. Report it
-/// here instead, at the site that requires the net: name the file sought and every
-/// directory searched, and exit non-zero.
+/// reports nothing when every candidate misses. The first pool then has no weights to hand
+/// its workers. Report it here instead, at the site that requires the net: name the file
+/// sought and every directory searched, and exit non-zero.
 ///
-/// Check ftPtr() -- it IS the contract clearTables needs.
 /// Write to stderr, not through uci_output: this is a fatal startup diagnostic, so
 /// it must not be swallowed by `Quiet` (a bench/parity run is quiet) nor depend on
 /// the output_sink hook being registered.
 pub fn requireNetworkLoaded(engine_ptr: *engine_object.EngineObject) void {
-    if (network_port.ftPtr() != null) return;
+    if (network_port.loaded() != null) return;
 
     const named = option_port.strByName("EvalFile");
     const evalfile: []const u8 = if (named.len != 0) named else network_port.default_eval_file_name;
@@ -77,23 +74,21 @@ pub fn requireNetworkLoaded(engine_ptr: *engine_object.EngineObject) void {
     c.exit(1);
 }
 
-/// Report how each network replica is backed, the line upstream prints after the net
-/// summary in `Engine::verify_network` (engine.cpp:271-299). Upstream reads a status per
-/// replica off a system-wide shared allocation and prints "No allocation." / "Local
-/// memory." / "Shared memory." / "Unknown status."; the oracle on a single-node box says
-/// `Network replica 1: Shared memory.` because it maps the weights through shm.
+/// Report where each node's copy of the net is, the lines upstream prints after the net
+/// summary in `Engine::verify_network` (engine.cpp). A node no thread is bound to has none.
 ///
-/// zfish holds ONE network in ordinary process memory -- it has no system-wide shared
-/// mapping to report -- so one line, and "Local memory." is the honest status rather than
-/// upstream's byte. That is a deliberate CONTENT difference on a line whose SHAPE and
-/// count now match; the alternative is printing a claim about the allocation that is
-/// false. Emitting nothing, which is what zfish did, was the worse third option: a GUI
-/// parsing the announcement block saw one fewer line than every other Stockfish.
-fn printNetworkReplicaStatus() void {
-    printInfoString("Network replica 1: Local memory.");
+/// Upstream says `Shared memory.` where it maps the weights through shm. zfish has no mapping
+/// shared between processes, so its copies are `Local memory.`: the count and the shape of the
+/// lines are upstream's, the word is this engine's own.
+fn printNetworkReplicaStatus(numa_context: *const numa.NumaReplicationContext) void {
+    var buf: [64]u8 = undefined;
+    for (0..numa.configNodeCount(numa_context)) |node| {
+        const status = if (network_port.isOnNode(node)) "Local memory." else "No allocation.";
+        printInfoString(std.mem.print(&buf, "Network replica {d}: {s}", .{ node + 1, status }) catch unreachable);
+    }
 }
 
-pub fn verifyNetwork() void {
+pub fn verifyNetwork(engine_ptr: *engine_object.EngineObject) void {
     const evalfile = option_port.strByName("EvalFile");
 
     const result = network_port.verify(evalfile);
@@ -102,7 +97,7 @@ pub fn verifyNetwork() void {
         // Follow onVerifyNetwork: interactive -> print as "info string ..."; quiet -> no-op.
         if (!uci_output.isQuiet()) {
             printInfoString(message);
-            printNetworkReplicaStatus();
+            printNetworkReplicaStatus(engine_ptr.numaContextPtr());
         }
     }
 
@@ -122,7 +117,6 @@ pub fn loadNetworkEngine(engine_ptr: *engine_object.EngineObject, evalfile_path:
     // `clear` returns immediately on an empty pool, which is what the startup load finds.
     const threads = e.threadsPtr();
     thread_port.clear(threads);
-    thread_port.ensureNetworkReplicated(threads);
 }
 
 /// Answer `export_net` with upstream's line for a build that embeds no net, as a plain line

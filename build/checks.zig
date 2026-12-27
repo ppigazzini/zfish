@@ -97,7 +97,7 @@ pub const checks = [_]Check{
     // counts are the policy's own). The runners have one node, so every other gate leaves the
     // threads unbound and reads the first node's histories alone: three nodes crashed the
     // engine with all of them green. On Linux it also reads each thread's CPU mask from /proc.
-    .{ .check = "numa", .step = "parity-numa", .desc = "A pool over one to four NUMA nodes searches, each thread confined to its own node" },
+    .{ .check = "numa", .step = "parity-numa", .desc = "A pool over one to four NUMA nodes searches, each thread confined to its own node and reading its copy of the net" },
 };
 
 pub const Context = struct {

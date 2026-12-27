@@ -171,6 +171,7 @@ const WorkerBuild = struct {
             .node = 0,
             .idx_on_node = idx,
             .threads_on_node = self.count,
+            .replicated = false,
         };
         if (self.binding) |binding| {
             const node = binding.nodes[idx];
@@ -178,6 +179,7 @@ const WorkerBuild = struct {
             spec.node = node;
             spec.idx_on_node = std.mem.countScalar(usize, binding.nodes[0..idx], node);
             spec.threads_on_node = std.mem.countScalar(usize, binding.nodes, node);
+            spec.replicated = numa.requiresReplication(binding.context);
         }
         try runtime_hooks.worker_build(&spec, @ptrCast(thread));
     }

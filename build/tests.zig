@@ -348,7 +348,7 @@ pub fn register(ctx: Context) void {
         .{ .path = "src/shell/thread_construct.zig", .deps = &.{"worker_layout"} },
         .{ .path = "src/engine/search/movepick_history.zig", .deps = &.{ "position_snapshot", "shared_history_types" } },
         .{ .path = "src/engine/eval/nnue_weight_storage.zig", .deps = &.{ "page_alloc", "nnue_dimensions" } },
-        .{ .path = "src/engine/eval/nnue_inference.zig", .deps = &.{ "page_alloc", "nnue_accumulator", "position_types", "nnue_dimensions" } },
+        .{ .path = "src/engine/eval/nnue_inference.zig", .deps = &.{ "nnue_weight_storage", "nnue_accumulator", "position_types", "nnue_dimensions" } },
         .{ .path = "src/engine/search/movepick_score.zig", .deps = &.{ "bitboard", "movegen", "position_snapshot", "position_types", "shared_history_types" } },
         .{ .path = "src/engine/search/movepick_sort_avx512.zig", .deps = &.{ "bitboard", "movegen", "position_snapshot", "position_types", "shared_history_types" } },
         .{ .path = "src/engine/search/movepick_sort_avx2.zig", .deps = &.{ "bitboard", "movegen", "position_snapshot", "position_types", "shared_history_types" } },

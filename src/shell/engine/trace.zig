@@ -96,8 +96,7 @@ fn accumulatorStackDestroy(stack: ?*nnue_acc.AccumulatorStack) void {
 /// caches block from the FT biases (the loaded net).
 pub fn accumulatorCachesCreate() ?*nnue_acc.RefreshCache {
     const buf: *nnue_acc.RefreshCache = @ptrCast(&trace_caches_buf);
-    const biases: [*]const i16 = @ptrCast(@alignCast(network_port.ftPtr() orelse return null));
-    nnue_acc.clearRefreshCache(buf, biases);
+    nnue_acc.clearRefreshCache(buf, (network_port.loaded() orelse return null).biases());
     return buf;
 }
 fn accumulatorCachesDestroy(caches: ?*nnue_acc.RefreshCache) void {
@@ -105,7 +104,7 @@ fn accumulatorCachesDestroy(caches: ?*nnue_acc.RefreshCache) void {
 }
 
 pub fn traceEvalEngine(engine_ptr: *engine_object.EngineObject) ?[]u8 {
-    verifyNetwork();
+    verifyNetwork(engine_ptr);
 
     const source_pos = engine_ptr.positionPtr();
     const fen_text = fen(source_pos) orelse return null;
@@ -140,7 +139,7 @@ pub fn evalTrace(pos: *const position_port.Position) ?[]u8 {
     const accumulators = accumulatorStackCreate() orelse return null;
     defer accumulatorStackDestroy(accumulators);
 
-    const nnue_value = network_port.evaluate(pos, accumulators, caches);
+    const nnue_value = network_port.evaluate(pos, accumulators, caches, &network_port.loaded().?);
     const nnue_white_side = if (summary.side_to_move_white != 0) nnue_value else -nnue_value;
 
     const final_value = evaluate_mod.scaleEvaluation(.{
@@ -234,7 +233,7 @@ fn buildNnueTrace(
     defer accumulatorStackDestroy(accumulators);
     nnue_acc.stackReset(accumulators);
 
-    const trace = network_port.traceEvaluate(pos, accumulators, caches);
+    const trace = network_port.traceEvaluate(pos, accumulators, caches, &network_port.loaded().?);
     // Size by the trace's own row, which the eval sizes by the most stacks a net may store,
     // and print the stacks this net stores (upstream's NnueEvalTrace.layerStacks).
     var positional_cp: [trace.positional.len]i32 = undefined;

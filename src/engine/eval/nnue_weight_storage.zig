@@ -72,6 +72,90 @@ pub fn equalCurrentName(target: []const u8) bool {
     return std.mem.eql(u8, nnCurrent(), target);
 }
 
+/// Name one copy of the net: the two blocks an evaluation reads. A worker holds its node's.
+pub const Weights = struct {
+    ft: [*]const u8,
+    layers: [*]const u8,
+
+    /// Return the feature transformer's biases, which open its block. The refresh cache starts
+    /// from them.
+    pub fn biases(self: Weights) [*]const i16 {
+        return @ptrCast(@alignCast(self.ft));
+    }
+
+    pub fn layerStack(self: *const Weights, bucket: usize) LayerStack {
+        std.debug.assert(bucket < layer_stacks_n);
+        return .{ .base = self.layers + bucket * stack_stride };
+    }
+};
+
+/// Name one bucket's affine layers by their one address, which is all an evaluation carries
+/// across the transform.
+pub const LayerStack = struct {
+    base: [*]const u8,
+
+    pub fn part(self: LayerStack, comptime idx: usize, comptime which: LayerPart) [*]const u8 {
+        return self.base + part_offsets[idx][@backingInt(which)];
+    }
+};
+
+/// Return the net the parse filled, or null before the first load.
+pub fn loaded() ?Weights {
+    return .{ .ft = ft_ptr_storage orelse return null, .layers = layer_arena orelse return null };
+}
+
+/// Hold the copy each NUMA node reads, by node. A pool that spans nodes makes them as it is
+/// built and drops them when it goes; every other pool reads `loaded`.
+var copies: std.ArrayList(?Weights) = .empty;
+
+/// Return `node`'s copy, made here if it has none: called on a thread bound to the node, it puts
+/// the pages there. Node 0's copy takes the place of the loaded net, whose own pages sit
+/// wherever the loader ran, so one node costs no second net.
+pub fn onNode(node: usize) error{OutOfMemory}!Weights {
+    while (copies.items.len <= node) try copies.append(std.heap.page_allocator, null);
+    if (copies.items[node]) |copy| return copy;
+
+    const source = loaded().?;
+    const ft: [*]u8 = @ptrCast(page_alloc.alloc(ft_len) orelse return error.OutOfMemory);
+    errdefer page_alloc.free(ft);
+    const layers: [*]u8 = @ptrCast(page_alloc.alloc(layers_bytes) orelse return error.OutOfMemory);
+    @memcpy(ft[0..ft_len], source.ft);
+    @memcpy(layers[0..layers_bytes], source.layers);
+    if (node == 0) {
+        page_alloc.free(ft_ptr_storage);
+        page_alloc.free(layer_arena);
+        ft_ptr_storage = ft;
+        layer_arena = layers;
+    }
+    const copy: Weights = .{ .ft = ft, .layers = layers };
+    copies.items[node] = copy;
+    return copy;
+}
+
+/// Say whether `node` has the net in its own memory. The loaded one counts as node 0's.
+pub fn isOnNode(node: usize) bool {
+    return node == 0 or (node < copies.items.len and copies.items[node] != null);
+}
+
+/// Free every copy but node 0's, which is the loaded net. No worker may still hold one.
+pub fn dropCopies() void {
+    for (copies.items, 0..) |copy, node| if (node != 0) if (copy) |c| {
+        page_alloc.free(@constCast(c.ft));
+        page_alloc.free(@constCast(c.layers));
+    };
+    copies.clearRetainingCapacity();
+}
+
+/// Rewrite every copy from a net loaded since, in place: the workers keep their pointers, and
+/// the pages stay on the node that first wrote them.
+pub fn refreshCopies() void {
+    const source = loaded() orelse return;
+    for (copies.items, 0..) |copy, node| if (node != 0) if (copy) |c| {
+        @memcpy(@constCast(c.ft)[0..ft_len], source.ft);
+        @memcpy(@constCast(c.layers)[0..layers_bytes], source.layers);
+    };
+}
+
 /// Hold the inference storage. The parse writes the weights straight here;
 /// inference reads from the same memory.
 var ft_ptr_storage: ?[*]u8 = null;
@@ -87,11 +171,9 @@ pub fn ftStorage(n: usize) ?[*]u8 {
         ft_ptr_storage = @ptrCast(page_alloc.alloc(n) orelse return null);
         ft_len = n;
     }
+    // Take both blocks before either is parsed, so a net refused halfway still has its two.
+    _ = layerArena() orelse return null;
     return ft_ptr_storage.?;
-}
-
-pub fn ftPtr() ?[*]const u8 {
-    return ft_ptr_storage;
 }
 
 /// Name the two arrays an affine layer stores, so a call site reads as `.biases` rather than 0.
@@ -121,7 +203,7 @@ const stack_stride = blk: {
     }
     break :blk total;
 };
-/// Precompute each part's offset inside a bucket's stack at comptime; layerPtr runs
+/// Precompute each part's offset inside a bucket's stack at comptime; Weights.layer runs
 /// on the per-eval path, so keep it a table read plus one multiply.
 const part_offsets: [layers_per_stack][2]usize = blk: {
     var offsets: [layers_per_stack][2]usize = undefined;
@@ -136,6 +218,21 @@ const part_offsets: [layers_per_stack][2]usize = blk: {
 };
 
 var layer_arena: ?[*]u8 = null;
+const layers_bytes = stack_stride * layer_stacks_n;
+
+fn layerArena() ?[*]u8 {
+    if (layer_arena == null) {
+        layer_arena = @ptrCast(page_alloc.alloc(layers_bytes) orelse return null);
+        // Zero the arena once: page_alloc hands it out uninitialized, the parse writes
+        // only the exact bias/weight part lengths, and alignPart opens padding gaps
+        // between parts (fc_2's 4-byte biases in a 64-byte slot). The zero keeps the
+        // gap bytes deterministic. One fill at the first load, sized for every stack a net
+        // may store (upstream's `network[LayerStacks]` holds them all too), vs the FT arena
+        // the parse tiles gaplessly (comptime-asserted in nnue_parse) and needs no fill for.
+        @memset(layer_arena.?[0..layers_bytes], 0);
+    }
+    return layer_arena;
+}
 
 pub fn layerStorage(bucket: usize, idx: usize, part: LayerPart, n: usize) ?[*]u8 {
     if (bucket >= layer_stacks_n or idx >= layers_per_stack or n == 0) return null;
@@ -146,23 +243,46 @@ pub fn layerStorage(bucket: usize, idx: usize, part: LayerPart, n: usize) ?[*]u8
         .weights => layer_weights_bytes[idx],
     };
     if (n != expected) return null;
-    if (layer_arena == null) {
-        layer_arena = @ptrCast(page_alloc.alloc(stack_stride * layer_stacks_n) orelse return null);
-        // Zero the arena once: page_alloc hands it out uninitialized, the parse writes
-        // only the exact bias/weight part lengths, and alignPart opens padding gaps
-        // between parts (fc_2's 4-byte biases in a 64-byte slot). The zero keeps the
-        // gap bytes deterministic. One fill at the first load, sized for every stack a net
-        // may store (upstream's `network[LayerStacks]` holds them all too), vs the FT arena
-        // the parse tiles gaplessly (comptime-asserted in nnue_parse) and needs no fill for.
-        @memset(layer_arena.?[0 .. stack_stride * layer_stacks_n], 0);
-    }
-    return layer_arena.? + bucket * stack_stride + part_offsets[idx][@backingInt(part)];
+    const arena = layerArena() orelse return null;
+    return arena + bucket * stack_stride + part_offsets[idx][@backingInt(part)];
 }
 
-pub fn layerPtr(bucket: usize, idx: usize, part: LayerPart) ?[*]const u8 {
-    if (bucket >= layer_stacks_n or idx >= layers_per_stack) return null;
-    const arena = layer_arena orelse return null;
-    return arena + bucket * stack_stride + part_offsets[idx][@backingInt(part)];
+// ---- tests ------------------------------------------------------------------
+
+const testing = std.testing;
+
+/// Load a net of VALUE bytes, short in its first block, as the parse would.
+fn fillLoaded(value: u8) !void {
+    const n = 4096;
+    @memset((ftStorage(n) orelse return error.OutOfMemory)[0..n], value);
+    @memset(layerArena().?[0..layers_bytes], value);
+}
+
+fn expectFilled(value: u8, net: Weights) !void {
+    for (net.ft[0..ft_len]) |b| try testing.expectEqual(value, b);
+    for (net.layers[0..layers_bytes]) |b| try testing.expectEqual(value, b);
+}
+
+test "a node's copy is made once, follows a new net in place, and goes with the pool" {
+    try fillLoaded(1);
+    const one = try onNode(1);
+    try testing.expectEqual(one, try onNode(1));
+    try testing.expect(one.ft != loaded().?.ft and one.layers != loaded().?.layers);
+    try testing.expect(isOnNode(0) and isOnNode(1) and !isOnNode(2));
+    try expectFilled(1, one);
+
+    // Node 0's copy is the loaded net from here on, and the next load lands in it.
+    const zero = try onNode(0);
+    try testing.expectEqual(zero, loaded().?);
+    try expectFilled(1, zero);
+    try fillLoaded(2);
+    try testing.expectEqual(zero, loaded().?);
+    refreshCopies();
+    try expectFilled(2, one);
+
+    dropCopies();
+    try testing.expect(isOnNode(0) and !isOnNode(1));
+    try expectFilled(2, loaded().?);
 }
 
 test {

@@ -68,7 +68,7 @@ pub inline fn evaluateAcc(ctx: *const QCtx, pos_ptr: *const Position) i32 {
         return evaluate_mod.stubMaterialValue(w, b, pos.side_to_move == 0);
     }
     return evaluate_mod.scaleEvaluation(.{
-        .nnue = network_port.evaluate(pos_ptr, ctx.acc_stack, ctx.cache),
+        .nnue = network_port.evaluate(pos_ptr, ctx.acc_stack, ctx.cache, &ctx.worker.network),
         .pawn_count = .{ pos.piece_count[1], pos.piece_count[9] },
         .non_pawn_material = pos.st.non_pawn_material,
         .rule50_count = pos.st.rule50,
